@@ -113,6 +113,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           },
         },
       ],
+      "./plugins/with-fbjni-pin",
+      "./plugins/with-android-theme-colors",
     ],
     extra: { APP_ENV: env },
   };

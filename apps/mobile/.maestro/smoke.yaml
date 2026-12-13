@@ -1,0 +1,8 @@
+appId: com.fronttechleo.multica
+---
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible: "(登录 Multica|Sign in to Multica|收件箱|Inbox)"
+    timeout: 20000
+- takeScreenshot: smoke-launch

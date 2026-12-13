@@ -34,5 +34,6 @@ describe("Android configuration", () => {
     const config = createConfig({ config: {} } as ConfigContext);
 
     expect(config.android?.package).toBe("com.example.custom");
+    expect(config.plugins).toContain("./plugins/with-fbjni-pin");
   });
 });

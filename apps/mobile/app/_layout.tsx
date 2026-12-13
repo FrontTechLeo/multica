@@ -16,6 +16,7 @@ import { useAuthStore } from "@/data/auth-store";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { SessionActivityBoundary } from "@/components/auth/session-activity-boundary";
 import { LightboxProvider, prewarmHighlighter } from "@/lib/markdown";
+import { ActionSheetHost } from "@/components/action-sheet-host";
 import { NAV_THEME } from "@/lib/theme";
 import { useColorScheme } from "@/lib/use-color-scheme";
 import { MobileI18nProvider } from "@/lib/i18n";
@@ -98,6 +99,7 @@ export default function RootLayout() {
                         <Stack.Screen name="(app)" />
                       </Stack>
                       <PortalHost />
+                      <ActionSheetHost />
                     </LightboxProvider>
                   </SessionActivityBoundary>
                 </AuthInitializer>

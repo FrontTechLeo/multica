@@ -34,6 +34,9 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: write
+
 jobs:
   build-android:
     runs-on: ubuntu-latest
@@ -96,6 +99,7 @@ jobs:
           cd android
           ./gradlew assembleRelease \
             -PreactNativeArchitectures="${{ inputs.architectures || 'arm64-v8a,x86_64' }}" \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" \
             --no-daemon
 
       - name: Build Debug APK
@@ -109,6 +113,7 @@ jobs:
           cd android
           ./gradlew assembleDebug \
             -PreactNativeArchitectures="${{ inputs.architectures || 'arm64-v8a,x86_64' }}" \
+            -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" \
             --no-daemon
 
       - name: Upload APK artifacts
@@ -118,3 +123,21 @@ jobs:
           path: apps/mobile/android/app/build/outputs/apk/**/*.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish rolling prerelease APK
+        if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' || github.event_name == 'push' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK_FILE="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
+          cp "$APK_FILE" /tmp/multica-android-release.apk
+          if gh release view adr-latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload adr-latest /tmp/multica-android-release.apk --repo "${{ github.repository }}" --clobber
+          else
+            gh release create adr-latest /tmp/multica-android-release.apk \
+              --repo "${{ github.repository }}" \
+              --target adr \
+              --prerelease \
+              --title "Multica Android (ADR Latest)" \
+              --notes "Automated Android build from the \`adr\` branch targeting https://api.multica.ai."
+          fi

@@ -35,8 +35,9 @@
  *     and offered no friction against accidental taps.
  */
 import { useMemo } from "react";
-import { Image, Pressable, View } from "react-native";
+import { Image, Platform, Pressable, View } from "react-native";
 import { Image as ExpoImage } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
 import { router, usePathname } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -69,16 +70,18 @@ const TAB_BAR_HEIGHT = 49;
 
 interface NavItem {
   labelKey: "more_menu.pinned" | "more_menu.issues" | "more_menu.projects";
-  /** SF Symbol name, rendered via expo-image `source: "sf:<name>"`. */
+  /** SF Symbol name, rendered via expo-image `source: "sf:<name>"` on iOS. */
   icon: string;
+  /** Ionicons fallback for Android. */
+  androidIcon: keyof typeof Ionicons.glyphMap;
   /** Path under /:slug/ — final href is `/${slug}${path}`. */
   path: string;
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { labelKey: "more_menu.pinned", icon: "pin", path: "/more/pins" },
-  { labelKey: "more_menu.issues", icon: "list.bullet", path: "/more/issues" },
-  { labelKey: "more_menu.projects", icon: "square.stack", path: "/more/projects" },
+  { labelKey: "more_menu.pinned", icon: "pin", androidIcon: "pin-outline", path: "/more/pins" },
+  { labelKey: "more_menu.issues", icon: "list.bullet", androidIcon: "list-outline", path: "/more/issues" },
+  { labelKey: "more_menu.projects", icon: "square.stack", androidIcon: "layers-outline", path: "/more/projects" },
 ];
 
 export function MoreTabDropdownAnchor({
@@ -161,11 +164,19 @@ export function MoreTabDropdownAnchor({
                 isActive(item.path) && "bg-secondary",
               )}
             >
-              <ExpoImage
-                source={`sf:${item.icon}`}
-                tintColor={theme.foreground}
-                style={{ width: 18, height: 18 }}
-              />
+              {Platform.OS === "ios" ? (
+                <ExpoImage
+                  source={`sf:${item.icon}`}
+                  tintColor={theme.foreground}
+                  style={{ width: 18, height: 18 }}
+                />
+              ) : (
+                <Ionicons
+                  name={item.androidIcon}
+                  size={18}
+                  color={theme.foreground}
+                />
+              )}
               <Text className="text-sm text-foreground">{t(item.labelKey)}</Text>
             </DropdownMenuItem>
           ))}
@@ -227,11 +238,15 @@ function UserCard({
           </Text>
         ) : null}
       </View>
-      <ExpoImage
-        source="sf:chevron.right"
-        tintColor={chevronTint}
-        style={{ width: 12, height: 12 }}
-      />
+      {Platform.OS === "ios" ? (
+        <ExpoImage
+          source="sf:chevron.right"
+          tintColor={chevronTint}
+          style={{ width: 12, height: 12 }}
+        />
+      ) : (
+        <Ionicons name="chevron-forward" size={14} color={chevronTint} />
+      )}
     </DropdownMenuItem>
   );
 }
@@ -291,11 +306,15 @@ function WorkspaceCard({
         </Text>
       </View>
       {canSwitch ? (
-        <ExpoImage
-          source="sf:chevron.right"
-          tintColor={chevronTint}
-          style={{ width: 12, height: 12 }}
-        />
+        Platform.OS === "ios" ? (
+          <ExpoImage
+            source="sf:chevron.right"
+            tintColor={chevronTint}
+            style={{ width: 12, height: 12 }}
+          />
+        ) : (
+          <Ionicons name="chevron-forward" size={14} color={chevronTint} />
+        )
       ) : null}
     </DropdownMenuItem>
   );
