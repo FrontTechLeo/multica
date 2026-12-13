@@ -156,5 +156,7 @@
     "tool_result_unnamed": "結果：",
     "truncated": "…（已截斷）",
     "error": "錯誤"
-  }
+  },
+  "jump_bottom": "捲動到底部",
+  "jump_bottom_a11y": "捲動到最新訊息"
 }

@@ -357,5 +357,7 @@
     "open_file": "打开 {{name}}",
     "remove_file": "移除 {{name}}"
   },
-  "jump_new_other": "{{count}} 条新消息"
+  "jump_new_other": "{{count}} 条新消息",
+  "jump_bottom": "滚到底部",
+  "jump_bottom_a11y": "滚动到任务会话底部"
 }

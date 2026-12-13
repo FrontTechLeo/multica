@@ -154,7 +154,7 @@ export function CommentCard({
 
   return (
     <View className="px-4">
-      <View className="rounded-xl" style={continuousCorners}>
+      <View className="rounded-xl overflow-hidden" style={continuousCorners}>
         {/* Bubble uses `surface-1` (L 98%) — extremely subtle elevation
          *  above the page, visible mostly through the rounded edge rather
          *  than the fill (iOS settings cell feel; see Refactoring UI #4

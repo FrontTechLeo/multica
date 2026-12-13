@@ -1,4 +1,5 @@
 import { ActivityIndicator, Linking, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -83,6 +84,7 @@ export default function InboxNoticeDetail() {
   const wsId = useWorkspaceStore((s) => s.currentWorkspaceId);
   const wsSlug = useWorkspaceStore((s) => s.currentWorkspaceSlug);
   const { t } = useT("inbox");
+  const insets = useSafeAreaInsets();
   const { data: items, isLoading } = useQuery(inboxListOptions(wsId));
 
   // Read the raw workspace-scoped cache: deduplication can replace a row,
@@ -148,6 +150,7 @@ export default function InboxNoticeDetail() {
         <ScrollView
           className="flex-1"
           contentContainerClassName="gap-5 px-4 py-5"
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 16 }}
         >
           {body ? (
             <Text className="text-base leading-6 text-foreground">

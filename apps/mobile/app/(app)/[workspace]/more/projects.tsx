@@ -56,7 +56,7 @@ export default function ProjectsPage() {
   }, [goCreate]);
 
   return (
-    <SafeAreaView className="flex-1 bg-background" edges={[]}>
+    <SafeAreaView className="flex-1 bg-background" edges={["bottom"]}>
       <Stack.Screen options={{ headerRight }} />
 
       {isLoading ? (

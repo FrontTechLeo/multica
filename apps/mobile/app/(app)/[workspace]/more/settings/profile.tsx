@@ -18,6 +18,7 @@ import {
   ScrollView,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
 import { showActionSheet } from "@/lib/action-sheet";
 import { Text } from "@/components/ui/text";
@@ -53,6 +54,7 @@ export default function ProfileSettingsScreen() {
   const [name, setName] = useState(user?.name ?? "");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const insets = useSafeAreaInsets();
 
   // Resync if `user` updates from outside (avatar upload, refetch, login as
   // different user). Without this the form would render stale init forever.
@@ -199,6 +201,7 @@ export default function ProfileSettingsScreen() {
     <ScrollView
       className="flex-1 bg-background"
       contentContainerClassName="px-4 py-6 gap-6"
+      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 16 }}
       keyboardShouldPersistTaps="handled"
     >
       <View className="items-center gap-3">

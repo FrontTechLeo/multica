@@ -10,6 +10,7 @@
  * pattern as `useNewIssueDraftStore` for the new-issue form.
  */
 import { Alert, Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import type { ChatSession } from "@multica/core/types";
@@ -26,6 +27,7 @@ import { useT } from "@/lib/i18n";
 export default function ChatSessionsRoute() {
   const wsId = useWorkspaceStore((s) => s.currentWorkspaceId);
   const { t } = useT("chat");
+  const insets = useSafeAreaInsets();
   const { data: sessions = [] } = useQuery(chatSessionsOptions(wsId));
   const activeSessionId = useChatSessionPickerStore((s) => s.activeSessionId);
   const requestSelect = useChatSessionPickerStore((s) => s.requestSelect);
@@ -61,7 +63,10 @@ export default function ChatSessionsRoute() {
           {t("sessions.title")}
         </Text>
       </View>
-      <ScrollView className="flex-1">
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+      >
         {sessions.length === 0 ? (
           <View className="px-4 py-8">
             <Text className="text-sm text-muted-foreground text-center">

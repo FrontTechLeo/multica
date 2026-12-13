@@ -39,34 +39,38 @@ interface Props {
   attachments?: Attachment[];
 }
 
+const DEFAULT_IMAGE_ASPECT = 16 / 9;
+const MAX_IMAGE_PREVIEW_HEIGHT = 420;
+
 export function MarkdownImage({ uri, attachments }: Props) {
   const { open } = useLightbox();
   const sequence = useImageSequence();
-  const [aspect, setAspect] = useState<number | null>(null);
 
-  const resolvedUri = useMemo(() => {
-    // mc://file/<id> → look up the matching attachment's loadable URL.
-    // No match (external link, html https URL, or unresolved mc://) falls
-    // through to the original uri.
-    //
-    // `matchAttachmentByURL` + this URL pick are the ones the shared sequence
-    // builder uses, so the URI a tap reports is byte-identical to the one
-    // `ImageSequenceProvider` put in the array — otherwise the lightbox could
-    // not find its position and would silently drop back to a single image.
+  const { resolvedUri, knownAspect } = useMemo(() => {
     const match = matchAttachmentByURL(uri, attachments);
     const candidate: string | null | undefined = match
       ? match.download_url || match.markdown_url || match.url
       : uri;
-    // The backend may return a server-relative `download_url` (e.g.
-    // `/api/attachments/{id}/download`) when no CloudFront signer is
-    // configured — see MUL-2976. RN's image loader has no document
-    // origin to resolve against, so prepend `EXPO_PUBLIC_API_URL` for
-    // server-relative paths and let absolute URLs / external links pass
-    // through unchanged.
-    return resolveAttachmentUrl(candidate) ?? uri;
+    const width = match?.width;
+    const height = match?.height;
+    const initialAspect =
+      typeof width === "number" &&
+      typeof height === "number" &&
+      width > 0 &&
+      height > 0
+        ? width / height
+        : null;
+    return {
+      resolvedUri: resolveAttachmentUrl(candidate) ?? uri,
+      knownAspect: initialAspect,
+    };
   }, [uri, attachments]);
 
+  const [aspect, setAspect] = useState<number | null>(knownAspect);
+
   useEffect(() => {
+    setAspect(knownAspect);
+    if (knownAspect !== null) return;
     let cancelled = false;
     RNImage.getSize(
       resolvedUri,
@@ -78,20 +82,29 @@ export function MarkdownImage({ uri, attachments }: Props) {
         // Network failure / decode failure / 404 / unknown URI scheme
         // (e.g. unresolved mc://) — keep the 16:9 fallback so the slot
         // still shows the muted background instead of collapsing.
-        if (!cancelled) setAspect(16 / 9);
+        if (!cancelled) setAspect(DEFAULT_IMAGE_ASPECT);
       },
     );
     return () => {
       cancelled = true;
     };
-  }, [resolvedUri]);
+  }, [resolvedUri, knownAspect]);
+
+  const effectiveAspect = aspect ?? DEFAULT_IMAGE_ASPECT;
 
   return (
     <Pressable onPress={() => open(resolvedUri, sequence)}>
-      <View className="rounded-lg overflow-hidden bg-muted">
+      <View
+        className="rounded-lg overflow-hidden bg-muted self-center"
+        style={{
+          width: "100%",
+          aspectRatio: effectiveAspect,
+          maxHeight: MAX_IMAGE_PREVIEW_HEIGHT,
+        }}
+      >
         <ExpoImage
           source={{ uri: resolvedUri }}
-          style={{ width: "100%", aspectRatio: aspect ?? 16 / 9 }}
+          style={{ width: "100%", height: "100%" }}
           contentFit="contain"
           transition={150}
         />

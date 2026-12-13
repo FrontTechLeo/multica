@@ -357,5 +357,7 @@
     "open_file": "開啟 {{name}}",
     "remove_file": "移除 {{name}}"
   },
-  "jump_new_other": "{{count}} 則新訊息"
+  "jump_new_other": "{{count}} 則新訊息",
+  "jump_bottom": "捲動到底部",
+  "jump_bottom_a11y": "捲動到任務對話底部"
 }

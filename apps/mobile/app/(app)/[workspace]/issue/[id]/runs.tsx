@@ -14,6 +14,7 @@
  */
 import { useMemo } from "react";
 import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import type { AgentTask } from "@multica/core/types";
@@ -41,6 +42,7 @@ export default function IssueRunsRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const wsId = useWorkspaceStore((s) => s.currentWorkspaceId);
   const { t } = useT("issues");
+  const insets = useSafeAreaInsets();
   const { data: activeTasks = [] } = useQuery(
     issueActiveTasksOptions(wsId, id),
   );
@@ -75,7 +77,9 @@ export default function IssueRunsRoute() {
           {t("runs.title")}
         </Text>
       </View>
-      <ScrollView>
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
+      >
         <View className="px-4 gap-3 pb-4">
           {active.length > 0 ? (
             <Section title={t("runs.active")}>

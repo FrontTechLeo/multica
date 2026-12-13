@@ -157,5 +157,7 @@
     "tool_result_unnamed": "result: ",
     "truncated": "...(truncated)",
     "error": "Error"
-  }
+  },
+  "jump_bottom": "Jump to bottom",
+  "jump_bottom_a11y": "Jump to latest message"
 }

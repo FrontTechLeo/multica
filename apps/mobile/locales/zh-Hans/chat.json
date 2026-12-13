@@ -156,5 +156,7 @@
     "tool_result_unnamed": "结果：",
     "truncated": "...（已截断）",
     "error": "错误"
-  }
+  },
+  "jump_bottom": "滚到底部",
+  "jump_bottom_a11y": "滚动到最新消息"
 }

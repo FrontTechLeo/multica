@@ -31,6 +31,7 @@ import {
   ScrollView,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -54,6 +55,7 @@ export default function PinsPage() {
   const wsSlug = useWorkspaceStore((s) => s.currentWorkspaceSlug);
   const userId = useAuthStore((s) => s.user?.id ?? null);
   const { t } = useT("workspace");
+  const insets = useSafeAreaInsets();
 
   const { data, isLoading, error, refetch, isRefetching } = useQuery(
     pinListOptions(wsId, userId),
@@ -102,7 +104,7 @@ export default function PinsPage() {
   return (
     <ScrollView
       className="flex-1 bg-background"
-      contentContainerClassName="pb-6"
+      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 16 }}
       refreshControl={
         <RefreshControl
           refreshing={isRefetching}

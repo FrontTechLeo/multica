@@ -114,7 +114,16 @@ vi.mock("@/data/comment-select-store", () => ({
   useCommentSelectStore: (select: (state: unknown) => unknown) => select({ selectingId: null }),
 }));
 
-type Element = ReactElement<{ children?: unknown; data?: unknown[]; renderItem?: (info: { item: unknown }) => Element; highlightedCommentId?: string | null }>;
+type Element = ReactElement<{
+  children?: unknown;
+  data?: unknown[];
+  renderItem?: (info: { item: unknown }) => Element;
+  highlightedCommentId?: string | null;
+  maintainVisibleContentPosition?: { startRenderingFromBottom?: boolean };
+  onScroll?: (e: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) => void;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}>;
 
 const root: TimelineEntry = {
   type: "comment", id: "root", actor_type: "member", actor_id: "user-1", content: "Earlier comment",
@@ -139,6 +148,24 @@ function findList(node: unknown): Element | undefined {
   return findList(element.props?.children);
 }
 
+function findJumpChip(node: unknown): Element | undefined {
+  if (!node || typeof node !== "object") return undefined;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findJumpChip(child);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  const element = node as Element;
+  if (element.type === "Pressable" && typeof element.props?.accessibilityLabel === "string") {
+    return element;
+  }
+  if (typeof element.type === "function") {
+    return findJumpChip((element.type as (props: unknown) => unknown)(element.props));
+  }
+  return findJumpChip(element.props?.children);
+}
 function open(entries: TimelineEntry[], nonce = "tap-1") {
   const tree = runner.render(TimelineList, {
     issue: { id: "issue-1", identifier: "MUL-1", description: "" } as Issue,
@@ -174,5 +201,62 @@ describe("TimelineList deep-link highlight", () => {
     expect(open([root, notice]).highlight).toBeNull();
     expect(open([root, { ...notice }]).highlight).toBeNull();
     expect(open([root, notice], "tap-2").highlight).toBe("failure-notice");
+  });
+
+  it("starts at bottom for long threads or explicit scrollToBottom and reveals jump-to-bottom chip when scrolled up", () => {
+    const baseIssue = { id: "issue-1", identifier: "MUL-1", description: "" } as Issue;
+    const shortTree = runner.render(TimelineList, {
+      issue: baseIssue,
+      entries: [root],
+      timelineLoading: false,
+      refreshing: false,
+      onRefresh: () => {},
+    });
+    expect(findList(shortTree)?.props.maintainVisibleContentPosition?.startRenderingFromBottom).toBe(false);
+
+    const notificationTree = runner.render(TimelineList, {
+      issue: baseIssue,
+      entries: [root],
+      timelineLoading: false,
+      refreshing: false,
+      onRefresh: () => {},
+      scrollToBottom: true,
+    });
+    expect(findList(notificationTree)?.props.maintainVisibleContentPosition?.startRenderingFromBottom).toBe(true);
+
+    runner.reset();
+    const longEntries: TimelineEntry[] = [1, 2, 3, 4].map((idx) => ({
+      ...root,
+      id: `c-${idx}`,
+      created_at: `2026-11-15T17:0${idx}:00Z`,
+    }));
+    const longTree = runner.render(TimelineList, {
+      issue: baseIssue,
+      entries: longEntries,
+      timelineLoading: false,
+      refreshing: false,
+      onRefresh: () => {},
+    });
+    const list = findList(longTree)!;
+    expect(list.props.maintainVisibleContentPosition?.startRenderingFromBottom).toBe(true);
+    expect(findJumpChip(longTree)).toBeUndefined();
+
+    list.props.onScroll?.({
+      nativeEvent: {
+        contentOffset: { y: 100 },
+        contentSize: { height: 2400 },
+        layoutMeasurement: { height: 600 },
+      },
+    });
+    const scrolledTree = runner.render(TimelineList, {
+      issue: baseIssue,
+      entries: longEntries,
+      timelineLoading: false,
+      refreshing: false,
+      onRefresh: () => {},
+    });
+    const chip = findJumpChip(scrolledTree);
+    expect(chip).toBeDefined();
+    expect(chip?.props.accessibilityLabel).toBe("jump_bottom_a11y");
   });
 });

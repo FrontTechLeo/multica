@@ -1,0 +1,133 @@
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt
+index aabf99e853408c8a80af902dca453fc8a16a6daa..1e74673279ed28b12a3b1c241dcefcd267212653 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/EnrichedMarkdown.kt
+@@ -7,6 +7,7 @@ import android.os.Handler
+ import android.os.Looper
+ import android.util.AttributeSet
+ import android.util.Log
++import android.util.TypedValue
+ import android.view.View
+ import android.widget.FrameLayout
+ import com.facebook.react.bridge.ReadableMap
+@@ -345,7 +346,7 @@ class EnrichedMarkdown
+       style: StyleConfig,
+     ): View =
+       when (segment) {
+-        is RenderedSegment.Text -> createTextView(segment)
++        is RenderedSegment.Text -> createTextView(segment, style)
+         is RenderedSegment.Table -> createTableView(segment, style)
+         is RenderedSegment.Math -> createMathView(segment, style)
+       }
+@@ -358,6 +359,9 @@ class EnrichedMarkdown
+         is RenderedSegment.Text -> {
+           val textView = view as EnrichedMarkdownInternalText
+           val tailStart = textView.text?.length ?: 0
++          markdownStyle?.paragraphStyle?.fontSize?.let { px ->
++            textView.setTextSize(TypedValue.COMPLEX_UNIT_PX, px)
++          }
+           textView.lastElementMarginBottom = segment.lastElementMarginBottom
+           textView.applyStyledText(segment.styledText)
+           segment.imageSpans.forEach { it.registerTextView(textView) }
+@@ -413,8 +417,12 @@ class EnrichedMarkdown
+         .start()
+     }
+ 
+-    private fun createTextView(segment: RenderedSegment.Text) =
++    private fun createTextView(
++      segment: RenderedSegment.Text,
++      style: StyleConfig,
++    ) =
+       EnrichedMarkdownInternalText(context).apply {
++        setTextSize(TypedValue.COMPLEX_UNIT_PX, style.paragraphStyle.fontSize)
+         spoilerOverlay = this@EnrichedMarkdown.spoilerOverlay
+         selectionMenuConfig = this@EnrichedMarkdown.selectionMenuConfig
+         setIsSelectable(selectable)
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/MeasurementStore.kt b/android/src/main/java/com/swmansion/enriched/markdown/MeasurementStore.kt
+index a6490d12761980f5fcb8e4687efa102b56af6105..29ae85377db75d55edd473d5a2ab393f055f01ed 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/MeasurementStore.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/MeasurementStore.kt
+@@ -4,6 +4,7 @@ import android.content.Context
+ import android.graphics.Typeface
+ import android.graphics.text.LineBreaker
+ import android.os.Build
++import android.text.Layout
+ import android.text.SpannableString
+ import android.text.StaticLayout
+ import android.text.TextPaint
+@@ -405,7 +406,7 @@ object MeasurementStore {
+           is RenderedSegment.Text -> {
+             segment.styledText.replaceMathSpansWithPlaceholders(context)
+ 
+-            val layout = createStaticLayout(segment.styledText, fontSize, widthPx)
++            val layout = createStaticLayout(segment.styledText, fontSize, widthPx, context.resources.displayMetrics.density)
+             totalHeightPx += layout.height
+ 
+             val segmentMaxLineWidth = (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) } ?: 0f
+@@ -437,7 +438,8 @@ object MeasurementStore {
+       }
+ 
+       val totalHeightDip = PixelUtil.toDIPFromPixel(totalHeightPx)
+-      val measuredWidthDip = PixelUtil.toDIPFromPixel(maxContentWidthPx).coerceAtMost(PixelUtil.toDIPFromPixel(width))
++      val safeWidthPx = ceil(maxContentWidthPx + 1f).coerceAtMost(width)
++      val measuredWidthDip = PixelUtil.toDIPFromPixel(safeWidthPx)
+       val result = YogaMeasureOutput.make(measuredWidthDip, totalHeightDip)
+ 
+       if (id != null) {
+@@ -454,15 +456,24 @@ object MeasurementStore {
+     text: CharSequence,
+     fontSize: Float,
+     widthPx: Int,
++    density: Float,
+   ): StaticLayout {
++    measurePaint.reset()
++    measurePaint.density = density
++    measurePaint.typeface = Typeface.DEFAULT
+     measurePaint.textSize = fontSize
+     return StaticLayout.Builder
+       .obtain(text, 0, text.length, measurePaint, widthPx)
+       .setIncludePad(false)
+       .setLineSpacing(0f, 1f)
+       .apply {
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++          setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
++        }
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+           setBreakStrategy(LineBreaker.BREAK_STRATEGY_HIGH_QUALITY)
++        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++          setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)
+         }
+         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+           setUseLineSpacingFromFallbacks(true)
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/TextViewSetup.kt b/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/TextViewSetup.kt
+index 1feab30e51c7d8dc030128d76e8a33fec7d03dbe..341bd4e6dfc7d0a8c887d585239f492cd2d5d022 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/TextViewSetup.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/utils/text/view/TextViewSetup.kt
+@@ -1,7 +1,9 @@
+ package com.swmansion.enriched.markdown.utils.text.view
+ 
+ import android.graphics.Color
++import android.graphics.text.LineBreaker
+ import android.os.Build
++import android.text.Layout
+ import android.view.textclassifier.TextClassifier
+ import androidx.appcompat.widget.AppCompatTextView
+ import androidx.core.view.ViewCompat
+@@ -10,6 +12,17 @@ import com.swmansion.enriched.markdown.accessibility.AccessibleMarkdownTextView
+ fun AccessibleMarkdownTextView.setupAsMarkdownTextView() {
+   setBackgroundColor(Color.TRANSPARENT)
+   includeFontPadding = false
++  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
++    breakStrategy = LineBreaker.BREAK_STRATEGY_HIGH_QUALITY
++  } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++    breakStrategy = Layout.BREAK_STRATEGY_HIGH_QUALITY
++  }
++  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
++    hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
++  }
++  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
++    isFallbackLineSpacing = true
++  }
+   movementMethod = LinkLongPressMovementMethod.createInstance()
+   setTextIsSelectable(true)
+   customSelectionActionModeCallback = createSelectionActionModeCallback(this)

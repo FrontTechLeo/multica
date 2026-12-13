@@ -22,6 +22,7 @@
  */
 import { useMemo } from "react";
 import { Pressable, SectionList, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
@@ -64,6 +65,7 @@ export default function IssuesPage() {
   const wsId = useWorkspaceStore((s) => s.currentWorkspaceId);
   const wsSlug = useWorkspaceStore((s) => s.currentWorkspaceSlug);
   const { t } = useT("issues");
+  const insets = useSafeAreaInsets();
 
   const scope = useIssuesViewStore((s) => s.scope);
   const setScope = useIssuesViewStore((s) => s.setScope);
@@ -179,7 +181,7 @@ export default function IssuesPage() {
               count={section.data.length}
             />
           )}
-          contentContainerClassName="pb-6"
+          contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 16 }}
           renderItem={({ item }) => (
             <IssueRow
               issue={item}

@@ -358,6 +358,8 @@
   "jump_a11y_other": "Jump to {{count}} new messages",
   "jump_new_one": "{{count}} new",
   "jump_new_other": "{{count}} new",
+  "jump_bottom": "Jump to bottom",
+  "jump_bottom_a11y": "Jump to bottom of conversation",
   "a11y": {
     "agent_working": "Agent working — open runs",
     "remove_mention": "Remove mention {{name}}",

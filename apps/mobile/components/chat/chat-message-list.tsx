@@ -7,9 +7,15 @@
  * inline appear as standalone cards. Long-press actions highlight the target
  * without adding a border that would shift the layout.
  */
-import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { FlashList } from "@shopify/flash-list";
+import { useCallback, useMemo, useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from "react-native";
+import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
 import type {
@@ -93,6 +99,40 @@ export function ChatMessageList({
   // Pressable below. When null, the Pressable stays disabled and every tap
   // passes through to the list cells / bubble long-press wrappers normally.
   const selectingId = useChatSelectStore((s) => s.selectingId);
+  const { colorScheme } = useColorScheme();
+  const { t } = useT("chat");
+  const listRef = useRef<FlashListRef<ChatMessage>>(null);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
+  const scrollMetricsRef = useRef({
+    offsetY: 0,
+    contentHeight: 0,
+    layoutHeight: 0,
+  });
+  const updateScrollState = useCallback(
+    (offsetY: number, contentHeight: number, layoutHeight: number) => {
+      scrollMetricsRef.current = { offsetY, contentHeight, layoutHeight };
+      if (layoutHeight <= 0) return;
+      const distFromBottom = contentHeight - (offsetY + layoutHeight);
+      const canScroll = contentHeight > layoutHeight + 120;
+      setShowScrollToBottom(canScroll && distFromBottom > 180);
+    },
+    [],
+  );
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+      updateScrollState(
+        contentOffset.y,
+        contentSize.height,
+        layoutMeasurement.height,
+      );
+    },
+    [updateScrollState],
+  );
+  const onJumpToBottom = useCallback(() => {
+    listRef.current?.scrollToEnd({ animated: true });
+    setShowScrollToBottom(false);
+  }, []);
   // A wakeup turn's input is the runtime's, not a message the person wrote;
   // its content is withheld, so it would render as an empty bubble.
   const messages = useMemo(
@@ -164,6 +204,7 @@ export function ChatMessageList({
     // also dismiss, matching iOS Notes / iMessage behaviour. Scroll
     // gestures are unaffected (Pressable only intercepts non-drag taps).
     <ImageSequenceProvider blocks={imageBlocks}>
+    <View className="flex-1">
     <Pressable
       onPress={
         selectingId
@@ -180,6 +221,7 @@ export function ChatMessageList({
         re-rendered every keystroke. */}
     <FlashList
       key={messages[0]?.id ?? "empty"}
+      ref={listRef}
       data={messages}
       keyExtractor={(m) => m.id}
       renderItem={({ item }) => (
@@ -216,7 +258,7 @@ export function ChatMessageList({
       contentContainerStyle={{
         paddingHorizontal: 16,
         paddingTop: 12,
-        paddingBottom: 16,
+        paddingBottom: 68,
       }}
       // Chat behavior: initial render at the bottom; when new messages
       // arrive AND the user is within 20% of the bottom, auto-scroll.
@@ -225,6 +267,15 @@ export function ChatMessageList({
       maintainVisibleContentPosition={{
         autoscrollToBottomThreshold: 0.2,
         startRenderingFromBottom: true,
+      }}
+      onScroll={handleScroll}
+      onContentSizeChange={(_w, contentHeight) => {
+        const { offsetY, layoutHeight } = scrollMetricsRef.current;
+        updateScrollState(offsetY, contentHeight, layoutHeight);
+      }}
+      onLayout={(e) => {
+        const { offsetY, contentHeight } = scrollMetricsRef.current;
+        updateScrollState(offsetY, contentHeight, e.nativeEvent.layout.height);
       }}
       // Any user-initiated scroll exits message text-selection mode —
       // matches iMessage's behavior where scrolling implicitly commits /
@@ -240,6 +291,31 @@ export function ChatMessageList({
       keyboardShouldPersistTaps="handled"
     />
     </Pressable>
+    {showScrollToBottom ? (
+      <Pressable
+        onPress={onJumpToBottom}
+        className="absolute bottom-3 right-4 px-3.5 py-2 rounded-full bg-primary active:opacity-80 flex-row items-center gap-1.5"
+        accessibilityRole="button"
+        accessibilityLabel={t("jump_bottom_a11y")}
+        style={{
+          shadowColor: "#000",
+          shadowOffset: { width: 0, height: 2 },
+          shadowOpacity: 0.18,
+          shadowRadius: 6,
+          elevation: 4,
+        }}
+      >
+        <Ionicons
+          name="arrow-down"
+          size={14}
+          color={THEME[colorScheme].primaryForeground}
+        />
+        <Text className="text-xs font-semibold text-primary-foreground">
+          {t("jump_bottom")}
+        </Text>
+      </Pressable>
+    ) : null}
+    </View>
     </ImageSequenceProvider>
   );
 }

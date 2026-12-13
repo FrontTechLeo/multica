@@ -13,6 +13,7 @@
  * Theme picker stays inline (3 fixed options, fits in one section).
  */
 import { Alert, ActivityIndicator, Pressable, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -55,6 +56,7 @@ function initialsOf(name: string | undefined): string {
 
 export default function SettingsPage() {
   const user = useAuthStore((s) => s.user);
+  const insets = useSafeAreaInsets();
   const logout = useAuthStore((s) => s.logout);
   const currentSlug = useWorkspaceStore((s) => s.currentWorkspaceSlug);
   const setCurrentWorkspace = useWorkspaceStore((s) => s.setCurrentWorkspace);
@@ -108,6 +110,7 @@ export default function SettingsPage() {
     <ScrollView
       className="flex-1 bg-background"
       contentContainerClassName="px-4 py-4 gap-6"
+      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 16 }}
     >
       <SectionGroup title={t("account.title")}>
         <NavRow

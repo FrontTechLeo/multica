@@ -422,7 +422,7 @@ class MulticaRealtimeService : Service() {
             else -> headlineBase
           }
           val route = if (issueId.isNotEmpty()) {
-            "/${cfg.workspaceSlug}/issue/$issueId"
+            "/${cfg.workspaceSlug}/issue/$issueId?scrollToBottom=1"
           } else {
             "/${cfg.workspaceSlug}/(tabs)/inbox"
           }
@@ -496,7 +496,7 @@ class MulticaRealtimeService : Service() {
             "status:$id:$status",
             notifTitle,
             title,
-            "/${cfg.workspaceSlug}/issue/$id",
+            "/${cfg.workspaceSlug}/issue/$id?scrollToBottom=1",
           )
         }
       }
@@ -520,7 +520,7 @@ class MulticaRealtimeService : Service() {
             "comment:$commentId",
             notifTitle,
             body,
-            "/${cfg.workspaceSlug}/issue/$issueId",
+            "/${cfg.workspaceSlug}/issue/$issueId?scrollToBottom=1",
           )
         }
       }
@@ -576,7 +576,7 @@ class MulticaRealtimeService : Service() {
             "task:$type:$taskId",
             notifTitle,
             body,
-            "/${cfg.workspaceSlug}/issue/$issueId",
+            "/${cfg.workspaceSlug}/issue/$issueId?scrollToBottom=1",
           )
         }
       }

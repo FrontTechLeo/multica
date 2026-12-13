@@ -56,6 +56,8 @@ interface Props {
    *  `highlightCommentId` but a fresh nonce, which re-triggers the
    *  scroll-and-flash effect (without this, identical props short-circuit). */
   highlightNonce?: string;
+  /** Explicit bottom landing request (e.g. tapping a push notification). */
+  scrollToBottom?: boolean;
 }
 
 /** How long the flash stays "claimed" before we let a new highlight take
@@ -70,6 +72,12 @@ const HIGHLIGHT_HOLD_MS = 5000;
  *  the user is already about to see. */
 const AT_BOTTOM_SLACK_PX = 80;
 
+/** Minimum distance from bottom before surfacing the floating jump-to-bottom pill. */
+const JUMP_BOTTOM_THRESHOLD_PX = 180;
+
+/** Minimum number of timeline rows to automatically start at the bottom. */
+const LONG_THREAD_AUTO_BOTTOM_ROWS = 4;
+
 /** Sentinel id for the "New since last view" divider row injected into the
  *  FlatList data. Picked because it can never collide with a real comment
  *  / activity uuid. */
@@ -83,6 +91,7 @@ export function TimelineList({
   onRefresh,
   highlightCommentId,
   highlightNonce,
+  scrollToBottom = false,
 }: Props) {
   const { t } = useT("issues");
   // Top-level selection subscription gates the outer "tap-outside-to-dismiss"
@@ -185,29 +194,32 @@ export function TimelineList({
   // content below the viewport. Tapping the chip scrolls to bottom and
   // clears the counter; reaching the bottom by hand also clears it.
   const [newCount, setNewCount] = useState(0);
+  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
   const isAtBottomRef = useRef(true);
+  const scrollMetricsRef = useRef({
+    offsetY: 0,
+    contentHeight: 0,
+    layoutHeight: 0,
+  });
   const lastDataLenRef = useRef(0);
   useEffect(() => {
     const grew = data.length > lastDataLenRef.current;
     const diff = data.length - lastDataLenRef.current;
     lastDataLenRef.current = data.length;
     if (!grew) return;
-    // `isAtBottomRef` defaults to `true` so the initial 0→N load is treated
-    // as "user is already at the bottom" and the chip stays silent until a
-    // later WS append arrives while the user is scrolled up.
     if (isAtBottomRef.current) return;
     setNewCount((prev) => prev + diff);
   }, [data.length]);
 
-  const handleScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-      const distFromBottom =
-        contentSize.height - (contentOffset.y + layoutMeasurement.height);
+  const updateScrollState = useCallback(
+    (offsetY: number, contentHeight: number, layoutHeight: number) => {
+      scrollMetricsRef.current = { offsetY, contentHeight, layoutHeight };
+      if (layoutHeight <= 0) return;
+      const distFromBottom = contentHeight - (offsetY + layoutHeight);
+      const canScroll = contentHeight > layoutHeight + 120;
       const wasAtBottom = isAtBottomRef.current;
       isAtBottomRef.current = distFromBottom < AT_BOTTOM_SLACK_PX;
-      // Reaching the bottom clears the unread-new chip — same iMessage /
-      // chat-app semantic: "I've caught up".
+      setShowScrollToBottom(canScroll && distFromBottom > JUMP_BOTTOM_THRESHOLD_PX);
       if (!wasAtBottom && isAtBottomRef.current && newCount > 0) {
         setNewCount(0);
       }
@@ -215,9 +227,22 @@ export function TimelineList({
     [newCount],
   );
 
-  const onJumpToNew = useCallback(() => {
+  const handleScroll = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
+      updateScrollState(
+        contentOffset.y,
+        contentSize.height,
+        layoutMeasurement.height,
+      );
+    },
+    [updateScrollState],
+  );
+
+  const onJumpToBottom = useCallback(() => {
     listRef.current?.scrollToEnd({ animated: true });
     setNewCount(0);
+    setShowScrollToBottom(false);
   }, []);
 
   // ── Inject divider as a sentinel row before its anchor entry ──────────
@@ -333,10 +358,20 @@ export function TimelineList({
   // length 0 and never re-fire. Switching the key when data goes empty →
   // non-empty under a live highlight is the cheapest way to re-arm it.
   const hasData = dataWithDivider.length > 0;
+  // Land at the bottom for deep-links, explicit notification opens, revisited
+  // threads, and long task conversations (>= 4 timeline rows) so users don't
+  // repeatedly land at the top and have to scroll past dozens of replies.
+  const shouldStartAtBottom =
+    !!highlightCommentId ||
+    scrollToBottom ||
+    !!lastViewedSnapshot ||
+    data.length >= LONG_THREAD_AUTO_BOTTOM_ROWS;
   const flashListKey =
     highlightCommentId && hasData
       ? `hl-${highlightNonce ?? "0"}`
-      : "list";
+      : shouldStartAtBottom && hasData
+        ? "bottom-ready"
+        : "list";
 
   return (
     <ImageSequenceProvider blocks={imageBlocks}>
@@ -382,7 +417,7 @@ export function TimelineList({
         // set `autoscrollToBottomThreshold` because timeline uses an
         // explicit "↓ N new" chip instead of silently following appends.
         maintainVisibleContentPosition={{
-          startRenderingFromBottom: !!highlightCommentId,
+          startRenderingFromBottom: shouldStartAtBottom,
         }}
         // "Activity" is a section heading, not a sibling row — it should
         // hug the first entry the way iOS Settings / Linear sections do.
@@ -407,6 +442,14 @@ export function TimelineList({
           );
         }}
         onScroll={handleScroll}
+        onContentSizeChange={(_w, contentHeight) => {
+          const { offsetY, layoutHeight } = scrollMetricsRef.current;
+          updateScrollState(offsetY, contentHeight, layoutHeight);
+        }}
+        onLayout={(e) => {
+          const { offsetY, contentHeight } = scrollMetricsRef.current;
+          updateScrollState(offsetY, contentHeight, e.nativeEvent.layout.height);
+        }}
         // Any user-initiated scroll exits comment text-selection mode —
         // matches iMessage's behavior where scrolling implicitly commits /
         // dismisses the selection caret. Hooks both drag-start and the
@@ -421,11 +464,11 @@ export function TimelineList({
         refreshControl={
           <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
         }
-        contentContainerStyle={{ paddingBottom: 16 }}
+        contentContainerStyle={{ paddingBottom: 72 }}
       />
       </Pressable>
-      {newCount > 0 ? (
-        <NewCommentChip count={newCount} onPress={onJumpToNew} />
+      {newCount > 0 || showScrollToBottom ? (
+        <JumpToBottomChip count={newCount} onPress={onJumpToBottom} />
       ) : null}
     </View>
     </ImageSequenceProvider>
@@ -472,7 +515,7 @@ function UnreadDivider() {
  * already has its own bottom padding for breathing room above the
  * composer hand-off.
  */
-function NewCommentChip({
+function JumpToBottomChip({
   count,
   onPress,
 }: {
@@ -482,12 +525,15 @@ function NewCommentChip({
   const { colorScheme } = useColorScheme();
   const { t } = useT("issues");
   const fg = THEME[colorScheme].primaryForeground;
+  const label = count > 0 ? t("jump_new", { count }) : String(t("jump_bottom"));
+  const a11yLabel =
+    count > 0 ? t("jump_a11y", { count }) : String(t("jump_bottom_a11y"));
   return (
     <Pressable
       onPress={onPress}
-      className="absolute bottom-3 self-center px-3.5 py-1.5 rounded-full bg-primary active:opacity-80 flex-row items-center gap-1.5"
+      className="absolute bottom-3 right-4 px-3.5 py-2 rounded-full bg-primary active:opacity-80 flex-row items-center gap-1.5"
       accessibilityRole="button"
-      accessibilityLabel={t("jump_a11y", { count })}
+      accessibilityLabel={a11yLabel}
       style={{
         // shadow comes from system, not Tailwind — keeps the chip readable
         // against either light or dark timeline content beneath.
@@ -500,7 +546,7 @@ function NewCommentChip({
     >
       <Ionicons name="arrow-down" size={14} color={fg} />
       <Text className="text-xs font-semibold text-primary-foreground">
-        {t("jump_new", { count })}
+        {label}
       </Text>
     </Pressable>
   );

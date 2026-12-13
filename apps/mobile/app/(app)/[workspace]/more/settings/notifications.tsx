@@ -7,6 +7,7 @@
  * labels would break web/mobile behavioral parity.
  */
 import { ActivityIndicator, ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQuery } from "@tanstack/react-query";
 import type {
   NotificationGroupKey,
@@ -71,6 +72,7 @@ const INBOX_GROUPS: {
 export default function NotificationsSettingsScreen() {
   const wsId = useWorkspaceStore((s) => s.currentWorkspaceId);
   const { t } = useT("settings");
+  const insets = useSafeAreaInsets();
   const { data, isLoading, error } = useQuery(
     notificationPreferenceOptions(wsId),
   );
@@ -110,6 +112,7 @@ export default function NotificationsSettingsScreen() {
     <ScrollView
       className="flex-1 bg-background"
       contentContainerClassName="px-4 py-4 gap-6"
+      contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 16 }}
     >
       <AndroidPushSection />
       <Section

@@ -51,11 +51,12 @@ export default function IssueDetail() {
   // [workspace]/(tabs)/inbox.tsx). `highlight` is the target comment id;
   // `h` is a per-tap nonce so re-tapping the same row re-fires the
   // scroll-and-flash effect.
-  const { id, workspace: wsSlug, highlight, h } = useLocalSearchParams<{
+  const { id, workspace: wsSlug, highlight, h, scrollToBottom } = useLocalSearchParams<{
     id: string;
     workspace: string;
     highlight?: string;
     h?: string;
+    scrollToBottom?: string;
   }>();
   const wsId = useWorkspaceStore((s) => s.currentWorkspaceId);
   const qc = useQueryClient();
@@ -231,6 +232,7 @@ export default function IssueDetail() {
             onRefresh={onRefresh}
             highlightCommentId={highlight}
             highlightNonce={h}
+            scrollToBottom={scrollToBottom === "1"}
           />
           <InlineCommentComposer issueId={id} />
         </View>
