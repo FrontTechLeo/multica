@@ -196,9 +196,20 @@ export interface ApiClientOptions {
 class ApiClient {
   private token: string | null = null;
   private options: ApiClientOptions = {};
+  private tokenListeners = new Set<(token: string | null) => void>();
 
   setToken(token: string | null) {
     this.token = token;
+    for (const listener of this.tokenListeners) {
+      listener(token);
+    }
+  }
+
+  onTokenChange(listener: (token: string | null) => void): () => void {
+    this.tokenListeners.add(listener);
+    return () => {
+      this.tokenListeners.delete(listener);
+    };
   }
 
   /** The bearer token in use, or null when signed out. Session renewal reads

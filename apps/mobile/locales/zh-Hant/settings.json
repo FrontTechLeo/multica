@@ -85,5 +85,19 @@
     "system": "系統",
     "system_notifications": "系統通知",
     "chat_replies": "包含聊天回覆"
+  },
+  "android_push": {
+    "section_title": "Android 即時強提醒服務",
+    "service_title": "背景常駐推送服務",
+    "status_connected": "已連線 · 即時接收任務進度與回覆提醒",
+    "status_connecting": "正在連線即時 WebSocket…",
+    "status_no_permission": "尚未授予通知權限，請點擊下方開啟",
+    "status_disabled": "已關閉 — 開啟後可在背景即時接收強提醒",
+    "send_test": "發送測試強提醒通知",
+    "test_title": "Multica 強提醒測試",
+    "test_body": "任務進度強提醒與點擊直達鏈路已就緒。",
+    "test_sent": "已發送測試強提醒通知。",
+    "system_settings": "系統通知與權限設定",
+    "permission_needed": "尚未授予通知權限。"
   }
 }

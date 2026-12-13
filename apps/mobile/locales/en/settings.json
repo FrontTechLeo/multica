@@ -85,5 +85,19 @@
     "system": "System",
     "system_notifications": "System notifications",
     "chat_replies": "Include chat replies"
+  },
+  "android_push": {
+    "section_title": "Android Realtime Push",
+    "service_title": "Background foreground service",
+    "status_connected": "Connected · Instant heads-up alerts enabled",
+    "status_connecting": "Connecting realtime WebSocket…",
+    "status_no_permission": "Notification permission required for alerts",
+    "status_disabled": "Paused — turn on to receive background alerts",
+    "send_test": "Send test notification",
+    "test_title": "Multica test alert",
+    "test_body": "Strong heads-up notifications and deep links are working.",
+    "test_sent": "Test notification dispatched.",
+    "system_settings": "System notification & battery settings",
+    "permission_needed": "Notification permission not granted yet."
   }
 }

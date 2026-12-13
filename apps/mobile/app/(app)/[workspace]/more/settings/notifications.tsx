@@ -19,6 +19,7 @@ import { Separator } from "@/components/ui/separator";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { notificationPreferenceOptions } from "@/data/queries/notification-preferences";
 import { useUpdateNotificationPreferences } from "@/data/mutations/notification-preferences";
+import { AndroidPushSection } from "@/components/settings/android-push-section";
 import { useT } from "@/lib/i18n";
 
 const INBOX_GROUPS: {
@@ -110,6 +111,7 @@ export default function NotificationsSettingsScreen() {
       className="flex-1 bg-background"
       contentContainerClassName="px-4 py-4 gap-6"
     >
+      <AndroidPushSection />
       <Section
         title={t("groups.inbox_notifications")}
       >

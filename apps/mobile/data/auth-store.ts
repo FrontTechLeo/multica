@@ -15,6 +15,7 @@ import { api, ApiError } from "./api";
 import { clearToken, getToken, setToken } from "./secure-storage";
 import { invalidateSessionEpoch } from "./session-epoch";
 import { useWorkspaceStore } from "./workspace-store";
+import { stopAndroidPushService } from "@/lib/android-push";
 
 interface AuthState {
   user: User | null;
@@ -57,6 +58,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         invalidateSessionEpoch();
         await clearToken();
         api.setToken(null);
+        void stopAndroidPushService();
       }
       set({ user: null, isLoading: false });
     }
@@ -85,6 +87,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     invalidateSessionEpoch();
     await clearToken();
     api.setToken(null);
+    void stopAndroidPushService();
     set({ user: null });
   },
 

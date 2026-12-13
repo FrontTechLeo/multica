@@ -7,6 +7,20 @@ const { pinFbjniInBuildGradle, FBJNI_VERSION } = require("../plugins/with-fbjni-
   pinFbjniInBuildGradle: (contents: string) => string;
   FBJNI_VERSION: string;
 };
+const {
+  addAndroidPushManifestEntries,
+  registerPushPackageInMainApplication,
+  PUSH_PERMISSIONS,
+} = require("../plugins/with-android-push-service") as {
+  addAndroidPushManifestEntries: (manifest: Record<string, unknown>) => {
+    manifest: {
+      "uses-permission"?: Array<{ $: { "android:name": string } }>;
+      application?: Array<{ service?: Array<{ $: Record<string, string> }> }>;
+    };
+  };
+  registerPushPackageInMainApplication: (contents: string, pkg: string) => string;
+  PUSH_PERMISSIONS: string[];
+};
 
 describe("with-fbjni-pin plugin", () => {
   it("appends fbjni resolutionStrategy once and stays idempotent", () => {
@@ -14,5 +28,47 @@ describe("with-fbjni-pin plugin", () => {
     const once = pinFbjniInBuildGradle(base);
     expect(once).toContain(`com.facebook.fbjni:fbjni:${FBJNI_VERSION}`);
     expect(pinFbjniInBuildGradle(once)).toBe(once);
+  });
+});
+
+describe("with-android-push-service plugin", () => {
+  it("adds push permissions and foreground dataSync service idempotently", () => {
+    const baseManifest = {
+      manifest: {
+        "uses-permission": [{ $: { "android:name": "android.permission.INTERNET" } }],
+        application: [{ $: { "android:name": ".MainApplication" } }],
+      },
+    };
+    const once = addAndroidPushManifestEntries(baseManifest);
+    const permNames = once.manifest["uses-permission"]?.map((p) => p.$["android:name"]) ?? [];
+    for (const perm of PUSH_PERMISSIONS) {
+      expect(permNames).toContain(perm);
+    }
+    const services = once.manifest.application?.[0]?.service ?? [];
+    expect(services).toHaveLength(1);
+    expect(services[0]?.$).toMatchObject({
+      "android:name": ".push.MulticaRealtimeService",
+      "android:foregroundServiceType": "dataSync",
+    });
+
+    const twice = addAndroidPushManifestEntries(once);
+    expect(twice.manifest["uses-permission"]).toHaveLength(1 + PUSH_PERMISSIONS.length);
+    expect(twice.manifest.application?.[0]?.service).toHaveLength(1);
+  });
+
+  it("registers MulticaPushPackage in MainApplication idempotently", () => {
+    const baseMain = [
+      "package com.fronttechleo.multica",
+      "",
+      "class MainApplication : Application() {",
+      "  val packages = PackageList(this).packages.apply {",
+      "  }",
+      "}",
+    ].join("\n");
+
+    const once = registerPushPackageInMainApplication(baseMain, "com.fronttechleo.multica");
+    expect(once).toContain("import com.fronttechleo.multica.push.MulticaPushPackage");
+    expect(once).toContain("add(MulticaPushPackage())");
+    expect(registerPushPackageInMainApplication(once, "com.fronttechleo.multica")).toBe(once);
   });
 });

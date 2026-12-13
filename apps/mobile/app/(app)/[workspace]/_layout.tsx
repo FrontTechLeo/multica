@@ -13,6 +13,7 @@ import { useProjectsRealtime } from "@/data/realtime/use-projects-realtime";
 import { usePinsRealtime } from "@/data/realtime/use-pins-realtime";
 import { usePresenceRealtime } from "@/data/realtime/use-presence-realtime";
 import { useWorkspacePresencePrefetch } from "@/lib/use-workspace-presence-prefetch";
+import { useAndroidPushSync } from "@/lib/use-android-push-sync";
 import { ModalCloseButton } from "@/components/ui/modal-close-button";
 import { useNewIssueDraftResetOnWorkspaceChange } from "@/data/stores/new-issue-draft-store";
 import { useNewProjectDraftResetOnWorkspaceChange } from "@/data/stores/new-project-draft-store";
@@ -77,7 +78,13 @@ export const unstable_settings = { anchor: "(tabs)" } as const;
  *
  * Add new realtime feature hooks here as they land (issue, chat, etc).
  */
-function RealtimeSubscriptions() {
+function RealtimeSubscriptions({
+  workspaceId,
+  workspaceSlug,
+}: {
+  workspaceId: string | null;
+  workspaceSlug: string | null;
+}) {
   useInboxRealtime();
   useIssuesRealtime();
   useMyIssuesRealtime();
@@ -90,6 +97,7 @@ function RealtimeSubscriptions() {
   // the deliberately-skipped high-frequency events.
   useWorkspacePresencePrefetch();
   usePresenceRealtime();
+  useAndroidPushSync(workspaceId, workspaceSlug);
   return null;
 }
 
@@ -135,7 +143,10 @@ export default function WorkspaceLayout() {
   // iOS Stack header with the standard back button + swipe-to-dismiss.
   return (
     <RealtimeProvider>
-      <RealtimeSubscriptions />
+      <RealtimeSubscriptions
+        workspaceId={matched.id}
+        workspaceSlug={matched.slug}
+      />
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
