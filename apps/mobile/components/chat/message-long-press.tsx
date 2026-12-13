@@ -14,7 +14,7 @@
  * we have only 2 callers (chat + comments), below the 3-caller threshold for shared primitives.
  */
 import { useCallback, useState } from "react";
-import { ActionSheetIOS } from "react-native";
+import { showActionSheet } from "@/lib/action-sheet";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import type { ChatMessage } from "@multica/core/types";
@@ -53,7 +53,7 @@ export function useChatMessageLongPress(
 
     const cancelButtonIndex = options.length - 1;
 
-    ActionSheetIOS.showActionSheetWithOptions(
+    showActionSheet(
       { options, cancelButtonIndex },
       (i) => {
         setIsPressed(false);

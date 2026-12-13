@@ -20,11 +20,13 @@
 import {
   ActivityIndicator,
   Alert,
+  Platform,
   Pressable,
   ScrollView,
   View,
 } from "react-native";
 import { Image as ExpoImage } from "expo-image";
+import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
 import type { Workspace } from "@multica/core/types";
@@ -131,11 +133,15 @@ function WorkspaceRow({
         {workspace.name}
       </Text>
       {active ? (
-        <ExpoImage
-          source="sf:checkmark"
-          tintColor={iconTint}
-          style={{ width: 16, height: 16 }}
-        />
+        Platform.OS === "ios" ? (
+          <ExpoImage
+            source="sf:checkmark"
+            tintColor={iconTint}
+            style={{ width: 16, height: 16 }}
+          />
+        ) : (
+          <Ionicons name="checkmark" size={18} color={iconTint} />
+        )
       ) : null}
     </Pressable>
   );
