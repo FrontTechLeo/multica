@@ -14,8 +14,6 @@ import {
   Pressable,
   RefreshControl,
   View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
   type ViewToken,
 } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
@@ -41,6 +39,7 @@ import { THEME } from "@/lib/theme";
 import { useT } from "@/lib/i18n";
 import { useCommentSelectStore } from "@/data/comment-select-store";
 import { resolveTimelineHighlight } from "@/lib/inbox-display";
+import { useScrollToBottomHint } from "@/lib/use-scroll-to-bottom-hint";
 
 interface Props {
   issue: Issue;
@@ -66,14 +65,6 @@ interface Props {
  *  to land at the bottom, realise the target is an older comment, and
  *  scroll up to it — the overlay still fires when the row mounts. */
 const HIGHLIGHT_HOLD_MS = 5000;
-
-/** Pixel slack at the bottom edge — inside this band we treat the user as
- *  "already at bottom" so the new-comment chip doesn't fire for entries
- *  the user is already about to see. */
-const AT_BOTTOM_SLACK_PX = 80;
-
-/** Minimum distance from bottom before surfacing the floating jump-to-bottom pill. */
-const JUMP_BOTTOM_THRESHOLD_PX = 180;
 
 /** Minimum number of timeline rows to automatically start at the bottom. */
 const LONG_THREAD_AUTO_BOTTOM_ROWS = 4;
@@ -191,15 +182,20 @@ export function TimelineList({
   // ── New-comment-while-reading chip ────────────────────────────────────
   // After landing, if WS appends new entries while the user is NOT at the
   // bottom, surface a floating "↓ N new" chip instead of silently shifting
-  // content below the viewport. Tapping the chip scrolls to bottom and
-  // clears the counter; reaching the bottom by hand also clears it.
+  // content below the viewport. The pill auto-hides after 5s of no scrolling
+  // so it never blocks reading, and re-surfaces on subsequent scrolls while
+  // off-bottom. Tapping the chip or reaching the bottom clears `newCount`.
   const [newCount, setNewCount] = useState(0);
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
-  const isAtBottomRef = useRef(true);
-  const scrollMetricsRef = useRef({
-    offsetY: 0,
-    contentHeight: 0,
-    layoutHeight: 0,
+  const {
+    showScrollToBottom,
+    isAtBottomRef,
+    handleScroll,
+    handleContentSizeChange,
+    handleLayout,
+    revealTemporarily,
+    markJumpedToBottom,
+  } = useScrollToBottomHint({
+    onReachBottom: () => setNewCount(0),
   });
   const lastDataLenRef = useRef(0);
   useEffect(() => {
@@ -209,41 +205,13 @@ export function TimelineList({
     if (!grew) return;
     if (isAtBottomRef.current) return;
     setNewCount((prev) => prev + diff);
-  }, [data.length]);
-
-  const updateScrollState = useCallback(
-    (offsetY: number, contentHeight: number, layoutHeight: number) => {
-      scrollMetricsRef.current = { offsetY, contentHeight, layoutHeight };
-      if (layoutHeight <= 0) return;
-      const distFromBottom = contentHeight - (offsetY + layoutHeight);
-      const canScroll = contentHeight > layoutHeight + 120;
-      const wasAtBottom = isAtBottomRef.current;
-      isAtBottomRef.current = distFromBottom < AT_BOTTOM_SLACK_PX;
-      setShowScrollToBottom(canScroll && distFromBottom > JUMP_BOTTOM_THRESHOLD_PX);
-      if (!wasAtBottom && isAtBottomRef.current && newCount > 0) {
-        setNewCount(0);
-      }
-    },
-    [newCount],
-  );
-
-  const handleScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-      updateScrollState(
-        contentOffset.y,
-        contentSize.height,
-        layoutMeasurement.height,
-      );
-    },
-    [updateScrollState],
-  );
+    revealTemporarily();
+  }, [data.length, isAtBottomRef, revealTemporarily]);
 
   const onJumpToBottom = useCallback(() => {
     listRef.current?.scrollToEnd({ animated: true });
-    setNewCount(0);
-    setShowScrollToBottom(false);
-  }, []);
+    markJumpedToBottom();
+  }, [markJumpedToBottom]);
 
   // ── Inject divider as a sentinel row before its anchor entry ──────────
   // FlatList wants a flat data[] and a stable key per row. Rather than
@@ -442,14 +410,8 @@ export function TimelineList({
           );
         }}
         onScroll={handleScroll}
-        onContentSizeChange={(_w, contentHeight) => {
-          const { offsetY, layoutHeight } = scrollMetricsRef.current;
-          updateScrollState(offsetY, contentHeight, layoutHeight);
-        }}
-        onLayout={(e) => {
-          const { offsetY, contentHeight } = scrollMetricsRef.current;
-          updateScrollState(offsetY, contentHeight, e.nativeEvent.layout.height);
-        }}
+        onContentSizeChange={handleContentSizeChange}
+        onLayout={handleLayout}
         // Any user-initiated scroll exits comment text-selection mode —
         // matches iMessage's behavior where scrolling implicitly commits /
         // dismisses the selection caret. Hooks both drag-start and the
@@ -467,7 +429,7 @@ export function TimelineList({
         contentContainerStyle={{ paddingBottom: 72 }}
       />
       </Pressable>
-      {newCount > 0 || showScrollToBottom ? (
+      {showScrollToBottom ? (
         <JumpToBottomChip count={newCount} onPress={onJumpToBottom} />
       ) : null}
     </View>

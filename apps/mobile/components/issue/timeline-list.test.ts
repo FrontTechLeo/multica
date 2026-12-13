@@ -121,6 +121,7 @@ type Element = ReactElement<{
   highlightedCommentId?: string | null;
   maintainVisibleContentPosition?: { startRenderingFromBottom?: boolean };
   onScroll?: (e: { nativeEvent: { contentOffset: { y: number }; contentSize: { height: number }; layoutMeasurement: { height: number } } }) => void;
+  onContentSizeChange?: (w: number, h: number) => void;
   onPress?: () => void;
   accessibilityLabel?: string;
 }>;
@@ -258,5 +259,73 @@ describe("TimelineList deep-link highlight", () => {
     const chip = findJumpChip(scrolledTree);
     expect(chip).toBeDefined();
     expect(chip?.props.accessibilityLabel).toBe("jump_bottom_a11y");
+
+    // Auto-hides after 5s of no scrolling so reading isn't blocked.
+    vi.advanceTimersByTime(5000);
+    const hiddenTree = runner.render(TimelineList, {
+      issue: baseIssue,
+      entries: longEntries,
+      timelineLoading: false,
+      refreshing: false,
+      onRefresh: () => {},
+    });
+    expect(findJumpChip(hiddenTree)).toBeUndefined();
+
+    // Passive content-size updates while idle off-bottom do NOT re-show it.
+    findList(hiddenTree)?.props.onContentSizeChange?.(390, 2600);
+    const stillHiddenTree = runner.render(TimelineList, {
+      issue: baseIssue,
+      entries: longEntries,
+      timelineLoading: false,
+      refreshing: false,
+      onRefresh: () => {},
+    });
+    expect(findJumpChip(stillHiddenTree)).toBeUndefined();
+
+    // Scrolling again while off-bottom re-triggers it for another 5s.
+    findList(stillHiddenTree)?.props.onScroll?.({
+      nativeEvent: {
+        contentOffset: { y: 120 },
+        contentSize: { height: 2600 },
+        layoutMeasurement: { height: 600 },
+      },
+    });
+    const reTriggeredTree = runner.render(TimelineList, {
+      issue: baseIssue,
+      entries: longEntries,
+      timelineLoading: false,
+      refreshing: false,
+      onRefresh: () => {},
+    });
+    expect(findJumpChip(reTriggeredTree)?.props.accessibilityLabel).toBe("jump_bottom_a11y");
+
+    // Extends the 5s window if another scroll happens before 5s elapses.
+    vi.advanceTimersByTime(3000);
+    findList(reTriggeredTree)?.props.onScroll?.({
+      nativeEvent: {
+        contentOffset: { y: 140 },
+        contentSize: { height: 2600 },
+        layoutMeasurement: { height: 600 },
+      },
+    });
+    vi.advanceTimersByTime(4999);
+    const stillVisibleTree = runner.render(TimelineList, {
+      issue: baseIssue,
+      entries: longEntries,
+      timelineLoading: false,
+      refreshing: false,
+      onRefresh: () => {},
+    });
+    expect(findJumpChip(stillVisibleTree)).toBeDefined();
+
+    vi.advanceTimersByTime(1);
+    const hiddenAgainTree = runner.render(TimelineList, {
+      issue: baseIssue,
+      entries: longEntries,
+      timelineLoading: false,
+      refreshing: false,
+      onRefresh: () => {},
+    });
+    expect(findJumpChip(hiddenAgainTree)).toBeUndefined();
   });
 });

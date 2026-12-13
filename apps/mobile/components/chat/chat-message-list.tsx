@@ -12,8 +12,6 @@ import {
   ActivityIndicator,
   Pressable,
   View,
-  type NativeScrollEvent,
-  type NativeSyntheticEvent,
 } from "react-native";
 import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { Ionicons } from "@expo/vector-icons";
@@ -52,6 +50,7 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import { useLocale, useT } from "@/lib/i18n";
+import { useScrollToBottomHint } from "@/lib/use-scroll-to-bottom-hint";
 
 interface Props {
   messages: ChatMessage[];
@@ -102,37 +101,17 @@ export function ChatMessageList({
   const { colorScheme } = useColorScheme();
   const { t } = useT("chat");
   const listRef = useRef<FlashListRef<ChatMessage>>(null);
-  const [showScrollToBottom, setShowScrollToBottom] = useState(false);
-  const scrollMetricsRef = useRef({
-    offsetY: 0,
-    contentHeight: 0,
-    layoutHeight: 0,
-  });
-  const updateScrollState = useCallback(
-    (offsetY: number, contentHeight: number, layoutHeight: number) => {
-      scrollMetricsRef.current = { offsetY, contentHeight, layoutHeight };
-      if (layoutHeight <= 0) return;
-      const distFromBottom = contentHeight - (offsetY + layoutHeight);
-      const canScroll = contentHeight > layoutHeight + 120;
-      setShowScrollToBottom(canScroll && distFromBottom > 180);
-    },
-    [],
-  );
-  const handleScroll = useCallback(
-    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
-      const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
-      updateScrollState(
-        contentOffset.y,
-        contentSize.height,
-        layoutMeasurement.height,
-      );
-    },
-    [updateScrollState],
-  );
+  const {
+    showScrollToBottom,
+    handleScroll,
+    handleContentSizeChange,
+    handleLayout,
+    markJumpedToBottom,
+  } = useScrollToBottomHint();
   const onJumpToBottom = useCallback(() => {
     listRef.current?.scrollToEnd({ animated: true });
-    setShowScrollToBottom(false);
-  }, []);
+    markJumpedToBottom();
+  }, [markJumpedToBottom]);
   // A wakeup turn's input is the runtime's, not a message the person wrote;
   // its content is withheld, so it would render as an empty bubble.
   const messages = useMemo(
@@ -269,14 +248,8 @@ export function ChatMessageList({
         startRenderingFromBottom: true,
       }}
       onScroll={handleScroll}
-      onContentSizeChange={(_w, contentHeight) => {
-        const { offsetY, layoutHeight } = scrollMetricsRef.current;
-        updateScrollState(offsetY, contentHeight, layoutHeight);
-      }}
-      onLayout={(e) => {
-        const { offsetY, contentHeight } = scrollMetricsRef.current;
-        updateScrollState(offsetY, contentHeight, e.nativeEvent.layout.height);
-      }}
+      onContentSizeChange={handleContentSizeChange}
+      onLayout={handleLayout}
       // Any user-initiated scroll exits message text-selection mode —
       // matches iMessage's behavior where scrolling implicitly commits /
       // dismisses the selection caret. Hooks both drag-start and the
