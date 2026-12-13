@@ -330,7 +330,7 @@ class MulticaRealtimeService : Service() {
     } catch (_: Throwable) {
       return
     }
-    val type = msg.optString("type", "")
+    val type = msg.safeStr("type")
     if (type.isEmpty()) return
 
     when (type) {
@@ -355,7 +355,7 @@ class MulticaRealtimeService : Service() {
       }
       else -> {
         val payload = msg.optJSONObject("payload") ?: return
-        val actorId = msg.optString("actor_id", "")
+        val actorId = msg.safeStr("actor_id")
         handleBusinessEvent(type, payload, actorId, cfg)
       }
     }
@@ -372,12 +372,12 @@ class MulticaRealtimeService : Service() {
     when (type) {
       "inbox:new" -> {
         val item = payload.optJSONObject("item") ?: return
-        val itemId = item.optString("id", "")
-        val itemType = item.optString("type", "")
-        val issueId = item.optString("issue_id", "")
-        val identifier = item.optString("issue_identifier", "")
-        val issueTitle = item.optString("issue_title", "")
-        val issueStatus = item.optString("issue_status", "")
+        val itemId = item.safeStr("id")
+        val itemType = item.safeStr("type")
+        val issueId = item.safeStr("issue_id")
+        val identifier = item.safeStr("issue_identifier")
+        val issueTitle = item.safeStr("issue_title")
+        val issueStatus = item.safeStr("issue_status")
         if (issueId.isNotEmpty()) {
           issueCache[issueId] = IssueMeta(
             identifier = identifier.ifEmpty { issueCache[issueId]?.identifier },
@@ -395,30 +395,56 @@ class MulticaRealtimeService : Service() {
           }
         }
 
-        val rawTitle = item.optString("title", "").ifEmpty {
-          if (isZh) "新消息通知" else "New notification"
+        val rawTitle = item.safeStr("title")
+        val detailsObj = item.optJSONObject("details")
+        val detailText = extractDetailText(detailsObj, itemType, isZh)
+        val rawBody = stripMarkdown(item.safeStr("body"))
+
+        val emitInboxAlert = { meta: IssueMeta? ->
+          val resolvedIdentifier = identifier.ifEmpty { meta?.identifier ?: "" }
+          val resolvedIssueTitle = issueTitle.ifEmpty { meta?.title ?: "" }
+          val fallbackTypeTitle = formatInboxType(itemType, isZh)
+          val headlineBase = when {
+            rawTitle.isNotEmpty() -> rawTitle
+            fallbackTypeTitle.isNotEmpty() -> fallbackTypeTitle
+            else -> if (isZh) "新消息通知" else "New notification"
+          }
+          val notifTitle = if (resolvedIdentifier.isNotEmpty() && !headlineBase.contains(resolvedIdentifier)) {
+            "[$resolvedIdentifier] $headlineBase"
+          } else {
+            headlineBase
+          }
+          val body = when {
+            rawBody.isNotEmpty() -> rawBody
+            detailText.isNotEmpty() -> detailText
+            resolvedIssueTitle.isNotEmpty() && resolvedIssueTitle != headlineBase -> resolvedIssueTitle
+            fallbackTypeTitle.isNotEmpty() -> fallbackTypeTitle
+            else -> headlineBase
+          }
+          val route = if (issueId.isNotEmpty()) {
+            "/${cfg.workspaceSlug}/issue/$issueId"
+          } else {
+            "/${cfg.workspaceSlug}/(tabs)/inbox"
+          }
+          dispatchStrongAlert("inbox:$itemId", notifTitle, body, route)
         }
-        val title = if (identifier.isNotEmpty() && !rawTitle.contains(identifier)) {
-          "[$identifier] $rawTitle"
+
+        if (issueId.isNotEmpty() && identifier.isEmpty()) {
+          fetchIssueMetaIfNeeded(issueId, cfg) { meta ->
+            emitInboxAlert(meta)
+          }
         } else {
-          rawTitle
+          emitInboxAlert(issueCache[issueId])
         }
-        val body = stripMarkdown(item.optString("body", "")).ifEmpty { issueTitle }
-        val route = if (issueId.isNotEmpty()) {
-          "/${cfg.workspaceSlug}/issue/$issueId"
-        } else {
-          "/${cfg.workspaceSlug}/(tabs)/inbox"
-        }
-        dispatchStrongAlert("inbox:$itemId", title, body, route)
       }
 
       "chat:reply_notification" -> {
-        val messageId = payload.optString("message_id", "")
+        val messageId = payload.safeStr("message_id")
         if (messageId.isNotEmpty() && isDuplicate("chat:$messageId", 60_000L)) return
-        val title = payload.optString("title", "").ifEmpty {
+        val title = payload.safeStr("title").ifEmpty {
           if (isZh) "智能体新回复" else "Agent replied"
         }
-        val body = stripMarkdown(payload.optString("body", ""))
+        val body = stripMarkdown(payload.safeStr("body"))
         dispatchStrongAlert(
           "chat:$messageId",
           title,
@@ -428,12 +454,12 @@ class MulticaRealtimeService : Service() {
       }
 
       "chat:done" -> {
-        val msgId = payload.optString("message_id", "").ifEmpty { payload.optString("task_id", "") }
+        val msgId = payload.safeStr("message_id").ifEmpty { payload.safeStr("task_id") }
         if (msgId.isNotEmpty() && isDuplicate("chat:$msgId", 60_000L)) return
-        val content = stripMarkdown(payload.optString("content", ""))
+        val content = stripMarkdown(payload.safeStr("content"))
         if (content.isEmpty()) return
         val notifObj = payload.optJSONObject("notification")
-        val title = notifObj?.optString("title", "")?.ifEmpty { null }
+        val title = notifObj?.safeStr("title")?.ifEmpty { null }
           ?: if (isZh) "智能体对话回复" else "Chat reply"
         dispatchStrongAlert(
           "chat:$msgId",
@@ -445,11 +471,11 @@ class MulticaRealtimeService : Service() {
 
       "issue:updated" -> {
         val issue = payload.optJSONObject("issue") ?: return
-        val id = issue.optString("id", "")
+        val id = issue.safeStr("id")
         if (id.isEmpty()) return
-        val identifier = issue.optString("identifier", "")
-        val title = issue.optString("title", "")
-        val status = issue.optString("status", "")
+        val identifier = issue.safeStr("identifier")
+        val title = issue.safeStr("title")
+        val status = issue.safeStr("status")
         val prev = issueCache.put(
           id,
           IssueMeta(
@@ -477,15 +503,15 @@ class MulticaRealtimeService : Service() {
 
       "comment:created" -> {
         val comment = payload.optJSONObject("comment") ?: return
-        val commentId = comment.optString("id", "")
-        val issueId = comment.optString("issue_id", "")
-        val authorType = comment.optString("author_type", "")
-        val authorId = comment.optString("author_id", "")
+        val commentId = comment.safeStr("id")
+        val issueId = comment.safeStr("issue_id")
+        val authorType = comment.safeStr("author_type")
+        val authorId = comment.safeStr("author_id")
         if (issueId.isEmpty()) return
         if (authorType == "member" && (authorId == cfg.userId || actorId == cfg.userId)) return
         if (isDuplicate("issue:$issueId:comment", 4_000L)) return
 
-        val preview = stripMarkdown(comment.optString("content", ""))
+        val preview = stripMarkdown(comment.safeStr("content"))
         fetchIssueMetaIfNeeded(issueId, cfg) { meta ->
           val prefix = meta?.identifier?.let { "[$it] " } ?: ""
           val notifTitle = if (isZh) "${prefix}收到新回复" else "${prefix}New comment"
@@ -505,11 +531,11 @@ class MulticaRealtimeService : Service() {
       "task:failed",
       "task:cancelled",
       -> {
-        val taskId = payload.optString("task_id", "")
-        val issueId = payload.optString("issue_id", "")
-        val chatSessionId = payload.optString("chat_session_id", "")
-        val failureReason = payload.optString("failure_reason", "")
-        val waitReason = payload.optString("wait_reason", "")
+        val taskId = payload.safeStr("task_id")
+        val issueId = payload.safeStr("issue_id")
+        val chatSessionId = payload.safeStr("chat_session_id")
+        val failureReason = payload.safeStr("failure_reason")
+        val waitReason = payload.safeStr("wait_reason")
 
         if (chatSessionId.isNotEmpty()) {
           if (type == "task:completed") return
@@ -592,9 +618,9 @@ class MulticaRealtimeService : Service() {
           val meta = try {
             val obj = JSONObject(raw)
             IssueMeta(
-              identifier = obj.optString("identifier", "").ifEmpty { null },
-              title = obj.optString("title", "").ifEmpty { null },
-              status = obj.optString("status", "").ifEmpty { null },
+              identifier = obj.safeStr("identifier").ifEmpty { null },
+              title = obj.safeStr("title").ifEmpty { null },
+              status = obj.safeStr("status").ifEmpty { null },
             )
           } catch (_: Throwable) {
             cached
@@ -662,6 +688,63 @@ class MulticaRealtimeService : Service() {
       .replace(Regex("\\s+"), " ")
       .trim()
     return if (cleaned.length > 140) "${cleaned.take(140)}…" else cleaned
+  }
+
+  private fun JSONObject.safeStr(key: String): String {
+    if (isNull(key)) return ""
+    val value = optString(key, "").trim()
+    return if (value == "null") "" else value
+  }
+
+  private fun extractDetailText(details: JSONObject?, itemType: String, isZh: Boolean): String {
+    if (details != null) {
+      for (k in listOf("failure_reason", "error", "reason", "message", "summary", "body", "content")) {
+        val raw = stripMarkdown(details.safeStr(k))
+        if (raw.isNotEmpty()) return raw
+      }
+      val newStatus = details.safeStr("new_status").ifEmpty { details.safeStr("status") }
+      if (newStatus.isNotEmpty()) {
+        val label = formatStatus(newStatus, isZh)
+        return if (isZh) "状态变更为 $label" else "Status changed to $label"
+      }
+      val projectTitle = details.safeStr("project_title")
+      if (projectTitle.isNotEmpty()) return projectTitle
+    }
+    return formatInboxType(itemType, isZh)
+  }
+
+  private fun formatInboxType(itemType: String, isZh: Boolean): String {
+    return if (isZh) {
+      when (itemType) {
+        "issue_assigned" -> "任务已分配给你"
+        "issue_subscribed" -> "订阅的任务有新动态"
+        "issue_created" -> "创建了新任务"
+        "status_changed" -> "任务状态已变更"
+        "new_comment" -> "任务收到新回复"
+        "mentioned" -> "在任务中 @ 了你"
+        "task_completed", "agent_completed" -> "智能体运行完成"
+        "task_failed", "agent_blocked" -> "智能体运行失败"
+        "children_done" -> "所有子任务已完成"
+        "blockers_done" -> "前置阻塞任务已完成"
+        "app_action_requested", "app_action_reminder" -> "等待你确认应用操作"
+        else -> ""
+      }
+    } else {
+      when (itemType) {
+        "issue_assigned" -> "Issue assigned to you"
+        "issue_subscribed" -> "Subscribed issue updated"
+        "issue_created" -> "New issue created"
+        "status_changed" -> "Issue status changed"
+        "new_comment" -> "New comment on issue"
+        "mentioned" -> "Mentioned you in an issue"
+        "task_completed", "agent_completed" -> "Agent run completed"
+        "task_failed", "agent_blocked" -> "Agent run failed"
+        "children_done" -> "Sub-issues completed"
+        "blockers_done" -> "Blockers resolved"
+        "app_action_requested", "app_action_reminder" -> "Waiting for action confirmation"
+        else -> ""
+      }
+    }
   }
 
   private fun formatStatus(status: String, isZh: Boolean): String {

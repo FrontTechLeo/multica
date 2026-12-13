@@ -1,5 +1,7 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const require = createRequire(import.meta.url);
@@ -70,5 +72,15 @@ describe("with-android-push-service plugin", () => {
     expect(once).toContain("import com.fronttechleo.multica.push.MulticaPushPackage");
     expect(once).toContain("add(MulticaPushPackage())");
     expect(registerPushPackageInMainApplication(once, "com.fronttechleo.multica")).toBe(once);
+  });
+
+  it("guards JSON string reads in MulticaRealtimeService against literal null values", () => {
+    const kotlinSrc = readFileSync(
+      join(__dirname, "..", "plugins", "android-push", "MulticaRealtimeService.kt"),
+      "utf8",
+    );
+    const optStringMatches = kotlinSrc.match(/\.optString\(/g) ?? [];
+    expect(optStringMatches.length).toBe(0);
+    expect(kotlinSrc).toContain("private fun JSONObject.safeStr(");
   });
 });
