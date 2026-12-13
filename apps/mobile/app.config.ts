@@ -62,6 +62,26 @@ export default ({ config }: ConfigContext): ExpoConfig => {
           ? (process.env.EXPO_BUNDLE_IDENTIFIER_STAGING ?? "ai.multica.mobile.staging")
           : (process.env.EXPO_BUNDLE_IDENTIFIER_DEV ?? "ai.multica.mobile.dev"),
     },
+    android: {
+      package: isProd
+        ? (process.env.EXPO_ANDROID_PACKAGE_PROD ?? "com.fronttechleo.multica")
+        : isStaging
+          ? (process.env.EXPO_ANDROID_PACKAGE_STAGING ?? "com.fronttechleo.multica.staging")
+          : (process.env.EXPO_ANDROID_PACKAGE_DEV ?? "com.fronttechleo.multica.dev"),
+      adaptiveIcon: {
+        foregroundImage: "./assets/icon.png",
+        backgroundColor: "#ffffff",
+      },
+      // Screens rely on window resize on Android instead of KeyboardAvoidingView padding.
+      softwareKeyboardLayoutMode: "resize",
+      blockedPermissions: [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+      ],
+    },
     plugins: [
       "expo-router",
       "expo-image",
