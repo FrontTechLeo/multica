@@ -340,7 +340,9 @@ export function MentionPickerBody({ query, mode = "comment" }: Props) {
       ListEmptyComponent={
         <View className="px-3 py-8 items-center">
           <Text className="text-sm text-muted-foreground">
-            {t("picker.no_matches")}
+            {mode === "chat" && !query.trim()
+              ? t("picker.reference_issue")
+              : t("picker.no_matches")}
           </Text>
         </View>
       }

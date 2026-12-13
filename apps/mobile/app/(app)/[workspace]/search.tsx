@@ -181,7 +181,7 @@ function SearchIssueRow({ item, query, slug }: SearchIssueRowProps) {
           size={14}
         />
         <PriorityIcon priority={item.priority} size={14} />
-        <Text className="text-xs text-muted-foreground shrink-0 w-16">
+        <Text className="text-xs text-muted-foreground shrink-0 min-w-16" numberOfLines={1}>
           {item.identifier}
         </Text>
         <View className="flex-1">
@@ -286,7 +286,7 @@ function RecentRow({ item, slug }: RecentRowProps) {
           icon={iconOf(item.status)} color={colorOf(item.status)}
           size={14}
         />
-        <Text className="text-xs text-muted-foreground shrink-0 w-16">
+        <Text className="text-xs text-muted-foreground shrink-0 min-w-16" numberOfLines={1}>
           {item.identifier}
         </Text>
         <Text className="flex-1 text-sm text-foreground" numberOfLines={1}>

@@ -65,7 +65,7 @@ export function IssueRow({ issue, onPress, showStatus = false }: Props) {
           />
         ) : null}
         <PriorityIcon priority={issue.priority} size={14} />
-        <Text className="text-xs text-muted-foreground shrink-0 w-16">
+        <Text className="text-xs text-muted-foreground shrink-0 min-w-16" numberOfLines={1}>
           {issue.identifier}
         </Text>
         <View className="flex-1 flex-row items-center gap-1.5 min-w-0">

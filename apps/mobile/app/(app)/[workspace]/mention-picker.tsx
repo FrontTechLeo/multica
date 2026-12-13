@@ -18,7 +18,8 @@
  */
 import { useLocalSearchParams } from "expo-router";
 import { MentionPickerBody } from "@/components/issue/pickers/mention-picker-body";
-import { useNativeSearchBar } from "@/lib/use-native-search-bar";
+import { PickerSearchFrame } from "@/components/ui/picker-search-frame";
+import { usePickerSearch } from "@/lib/use-native-search-bar";
 import { useT } from "@/lib/i18n";
 
 type Mode = "comment" | "chat";
@@ -31,6 +32,10 @@ export default function MentionPickerRoute() {
     mode === "chat"
       ? t("picker.reference_issue")
       : t("picker.search_people_issues");
-  const query = useNativeSearchBar(placeholder, { autoFocus: true });
-  return <MentionPickerBody mode={mode} query={query} />;
+  const search = usePickerSearch(placeholder, { autoFocus: true });
+  return (
+    <PickerSearchFrame search={search}>
+      <MentionPickerBody mode={mode} query={search.query} />
+    </PickerSearchFrame>
+  );
 }

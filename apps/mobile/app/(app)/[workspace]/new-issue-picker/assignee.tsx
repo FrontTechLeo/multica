@@ -6,24 +6,27 @@
  */
 import { router } from "expo-router";
 import { AssigneePickerBody } from "@/components/issue/pickers/assignee-picker-body";
+import { PickerSearchFrame } from "@/components/ui/picker-search-frame";
 import { useNewIssueDraftStore } from "@/data/stores/new-issue-draft-store";
-import { useNativeSearchBar } from "@/lib/use-native-search-bar";
+import { usePickerSearch } from "@/lib/use-native-search-bar";
 import { useT } from "@/lib/i18n";
 
 export default function NewIssueAssigneePickerRoute() {
   const { t } = useT("issues");
   const assignee = useNewIssueDraftStore((s) => s.assignee);
   const setAssignee = useNewIssueDraftStore((s) => s.setAssignee);
-  const query = useNativeSearchBar(t("picker.search_people"), { autoFocus: true });
+  const search = usePickerSearch(t("picker.search_people"), { autoFocus: true });
 
   return (
-    <AssigneePickerBody
-      value={assignee}
-      query={query}
-      onChange={(next) => {
-        setAssignee(next);
-        router.back();
-      }}
-    />
+    <PickerSearchFrame search={search}>
+      <AssigneePickerBody
+        value={assignee}
+        query={search.query}
+        onChange={(next) => {
+          setAssignee(next);
+          router.back();
+        }}
+      />
+    </PickerSearchFrame>
   );
 }
