@@ -12,6 +12,7 @@ const { pinFbjniInBuildGradle, FBJNI_VERSION } = require("../plugins/with-fbjni-
 const {
   addAndroidPushManifestEntries,
   registerPushPackageInMainApplication,
+  renderKotlinSource,
   PUSH_PERMISSIONS,
 } = require("../plugins/with-android-push-service") as {
   addAndroidPushManifestEntries: (manifest: Record<string, unknown>) => {
@@ -21,6 +22,7 @@ const {
     };
   };
   registerPushPackageInMainApplication: (contents: string, pkg: string) => string;
+  renderKotlinSource: (raw: string, pkg: string, scheme: string) => string;
   PUSH_PERMISSIONS: string[];
 };
 
@@ -82,5 +84,17 @@ describe("with-android-push-service plugin", () => {
     const optStringMatches = kotlinSrc.match(/\.optString\(/g) ?? [];
     expect(optStringMatches.length).toBe(0);
     expect(kotlinSrc).toContain("private fun JSONObject.safeStr(");
+  });
+
+  it("renders package and deep-link scheme placeholders for co-installable variants", () => {
+    const notifSrc = readFileSync(
+      join(__dirname, "..", "plugins", "android-push", "NotificationHelper.kt"),
+      "utf8",
+    );
+    const rendered = renderKotlinSource(notifSrc, "com.fronttechleo.multica.huya", "multica-huya");
+    expect(rendered).toContain("package com.fronttechleo.multica.huya.push");
+    expect(rendered).toContain('Uri.parse("multica-huya:///$clean")');
+    expect(rendered).not.toContain("__PACKAGE__");
+    expect(rendered).not.toContain("__SCHEME__");
   });
 });

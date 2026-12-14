@@ -134,9 +134,9 @@ object NotificationHelper {
   ): PendingIntent {
     val clean = route.trimStart('/')
     val uri = if (clean.isEmpty()) {
-      Uri.parse("multica:///")
+      Uri.parse("__SCHEME__:///")
     } else {
-      Uri.parse("multica:///$clean")
+      Uri.parse("__SCHEME__:///$clean")
     }
     val intent = Intent(Intent.ACTION_VIEW, uri, context, MainActivity::class.java).apply {
       flags = Intent.FLAG_ACTIVITY_NEW_TASK or

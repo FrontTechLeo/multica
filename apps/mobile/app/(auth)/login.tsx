@@ -10,6 +10,7 @@ import { MulticaLogo } from "@/components/brand/multica-logo";
 import { useAuthStore } from "@/data/auth-store";
 import { i18n, useT } from "@/lib/i18n";
 import { mapAuthError } from "@/lib/auth-error";
+import { getPatServerDisplayHost, isPatLoginEnabled } from "@/lib/pat-token";
 
 export default function Login() {
   const { t } = useT("auth");
@@ -17,6 +18,8 @@ export default function Login() {
   const [email, setEmail] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const showPatLogin = isPatLoginEnabled();
+  const serverHost = showPatLogin ? getPatServerDisplayHost() : null;
 
   const onSubmit = async () => {
     const trimmed = email.trim();
@@ -51,6 +54,13 @@ export default function Login() {
               <Text className="text-sm text-muted-foreground text-center">
                 {t("login.subtitle")}
               </Text>
+              {serverHost ? (
+                <View className="mt-1 px-2.5 py-0.5 rounded-full bg-secondary">
+                  <Text className="text-xs text-muted-foreground">
+                    {serverHost}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           </View>
 
@@ -80,6 +90,17 @@ export default function Login() {
           >
             <Text>{submitting ? t("login.sending") : t("login.send_code")}</Text>
           </Button>
+
+          {showPatLogin ? (
+            <Button
+              variant="ghost"
+              size="default"
+              disabled={submitting}
+              onPress={() => router.push("/token-login")}
+            >
+              <Text>{t("login.use_token")}</Text>
+            </Button>
+          ) : null}
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>

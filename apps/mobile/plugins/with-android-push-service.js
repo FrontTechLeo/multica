@@ -79,8 +79,16 @@ function registerPushPackageInMainApplication(contents, pkg) {
   return contents;
 }
 
+function renderKotlinSource(raw, pkg, scheme) {
+  return raw.replace(/__PACKAGE__/g, pkg).replace(/__SCHEME__/g, scheme);
+}
+
 function withAndroidPushService(config) {
   const pkg = config.android?.package ?? "com.fronttechleo.multica";
+  const scheme =
+    typeof config.scheme === "string" && config.scheme.trim()
+      ? config.scheme.trim()
+      : "multica";
 
   config = withAndroidManifest(config, (c) => {
     c.modResults = addAndroidPushManifestEntries(c.modResults);
@@ -115,7 +123,7 @@ function withAndroidPushService(config) {
 
       for (const fileName of KOTLIN_FILES) {
         const raw = fs.readFileSync(path.join(srcDir, fileName), "utf8");
-        const rendered = raw.replace(/__PACKAGE__/g, pkg);
+        const rendered = renderKotlinSource(raw, pkg, scheme);
         fs.writeFileSync(path.join(destJavaDir, fileName), rendered, "utf8");
       }
 
@@ -144,3 +152,4 @@ module.exports.addAndroidPushManifestEntries = addAndroidPushManifestEntries;
 module.exports.registerPushPackageInMainApplication =
   registerPushPackageInMainApplication;
 module.exports.PUSH_PERMISSIONS = PUSH_PERMISSIONS;
+module.exports.renderKotlinSource = renderKotlinSource;

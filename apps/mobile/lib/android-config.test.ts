@@ -27,13 +27,17 @@ describe("Android configuration", () => {
     });
   });
 
-  it("supports Android package override via EXPO_ANDROID_PACKAGE_PROD", () => {
+  it("supports Android package, display name, and scheme overrides for self-hosted builds", () => {
     vi.stubEnv("APP_ENV", "production");
     vi.stubEnv("EXPO_ANDROID_PACKAGE_PROD", "com.example.custom");
+    vi.stubEnv("EXPO_APP_NAME", "Multica (Huya)");
+    vi.stubEnv("EXPO_APP_SCHEME", "multica-huya");
 
     const config = createConfig({ config: {} } as ConfigContext);
 
     expect(config.android?.package).toBe("com.example.custom");
+    expect(config.name).toBe("Multica (Huya)");
+    expect(config.scheme).toBe("multica-huya");
     expect(config.plugins).toContain("./plugins/with-fbjni-pin");
   });
 });

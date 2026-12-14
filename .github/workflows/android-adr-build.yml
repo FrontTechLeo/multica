@@ -1,6 +1,6 @@
 name: Android ADR Build
 
-# Independent Android build workflow for the `adr` branch.
+# Independent multi-target Android build workflow for the `adr` branch.
 # Kept in its own file so syncing `upstream/main` never conflicts with upstream workflows.
 
 on:
@@ -29,6 +29,15 @@ on:
         required: true
         default: "arm64-v8a,x86_64"
         type: string
+      target:
+        description: "Build target filter"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - official
+          - selfhosted
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -38,8 +47,10 @@ permissions:
   contents: write
 
 jobs:
-  build-android:
+  prepare:
     runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
       CI: "1"
@@ -65,6 +76,120 @@ jobs:
           pnpm --filter @multica/mobile lint
           pnpm --filter @multica/mobile test
 
+      - name: Resolve Android build matrix
+        id: matrix
+        env:
+          SELFHOSTED_TARGETS_JSON: ${{ vars.SELFHOSTED_TARGETS }}
+          TARGET_FILTER: ${{ inputs.target || 'all' }}
+        run: |
+          node -e '
+          const fs = require("node:fs");
+          const official = {
+            slug: "official",
+            apk_name: "multica-android-release.apk",
+            debug_apk_name: "multica-android-debug.apk",
+            package: "com.fronttechleo.multica",
+            app_name: "Multica",
+            scheme: "multica",
+            allow_token_login: "0",
+            api_url: "https://api.multica.ai",
+            web_url: "https://multica.ai",
+          };
+          const defaultSelfHosted = [
+            {
+              slug: "huya",
+              apk_name: "multica-android-huya-release.apk",
+              debug_apk_name: "multica-android-huya-debug.apk",
+              package: "com.fronttechleo.multica.huya",
+              app_name: "Multica (Huya)",
+              scheme: "multica-huya",
+              allow_token_login: "1",
+              api_url: "https://multica-api.huya.info",
+              web_url: "https://multica.huya.info",
+            },
+          ];
+
+          const extraRaw = (process.env.SELFHOSTED_TARGETS_JSON || "").trim();
+          const bySlug = new Map([[official.slug, official]]);
+          for (const item of defaultSelfHosted) bySlug.set(item.slug, item);
+
+          if (extraRaw) {
+            const parsed = JSON.parse(extraRaw);
+            if (!Array.isArray(parsed)) {
+              throw new Error("vars.SELFHOSTED_TARGETS must be a JSON array");
+            }
+            for (const entry of parsed) {
+              const slug = String(entry.slug || "").trim().toLowerCase();
+              if (!slug || slug === "official") {
+                throw new Error(`Invalid selfhosted target slug: ${entry.slug}`);
+              }
+              if (!entry.api_url) {
+                throw new Error(`Missing api_url for target ${slug}`);
+              }
+              const cleanApi = String(entry.api_url).trim().replace(/\/+$/, "");
+              const cleanWeb = String(entry.web_url || cleanApi).trim().replace(/\/+$/, "");
+              bySlug.set(slug, {
+                slug,
+                apk_name: `multica-android-${slug}-release.apk`,
+                debug_apk_name: `multica-android-${slug}-debug.apk`,
+                package: String(entry.package || `com.fronttechleo.multica.${slug}`),
+                app_name: String(entry.name || `Multica (${slug})`),
+                scheme: String(entry.scheme || `multica-${slug}`),
+                allow_token_login: String(entry.allow_token_login ?? "1"),
+                api_url: cleanApi,
+                web_url: cleanWeb,
+              });
+            }
+          }
+
+          const filter = process.env.TARGET_FILTER || "all";
+          let items = Array.from(bySlug.values());
+          if (filter === "official") {
+            items = items.filter((i) => i.slug === "official");
+          } else if (filter === "selfhosted") {
+            items = items.filter((i) => i.slug !== "official");
+          }
+          if (items.length === 0) {
+            throw new Error(`No Android targets matched filter=${filter}`);
+          }
+
+          const out = `matrix=${JSON.stringify({ include: items })}\n`;
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
+          console.log("Resolved targets:", items.map((i) => `${i.slug}(${i.package})`).join(", "));
+          '
+
+  build-android:
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.prepare.outputs.matrix) }}
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+      CI: "1"
+      APP_ENV: production
+      EXPO_ANDROID_PACKAGE_PROD: ${{ matrix.package }}
+      EXPO_APP_NAME: ${{ matrix.app_name }}
+      EXPO_APP_SCHEME: ${{ matrix.scheme }}
+      EXPO_PUBLIC_API_URL: ${{ matrix.api_url }}
+      EXPO_PUBLIC_WEB_URL: ${{ matrix.web_url }}
+      EXPO_PUBLIC_ALLOW_TOKEN_LOGIN: ${{ matrix.allow_token_login }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
       - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
@@ -82,20 +207,13 @@ jobs:
       - name: Expo Prebuild (Android)
         working-directory: apps/mobile
         run: |
-          set -a
-          source .env.production
-          set +a
-          export APP_ENV=production
+          echo "Building target=${{ matrix.slug }} pkg=$EXPO_ANDROID_PACKAGE_PROD name=$EXPO_APP_NAME scheme=$EXPO_APP_SCHEME api=$EXPO_PUBLIC_API_URL pat=$EXPO_PUBLIC_ALLOW_TOKEN_LOGIN"
           pnpm exec expo prebuild --platform android --no-install
 
       - name: Build Release APK
         if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' || github.event_name == 'push' }}
         working-directory: apps/mobile
         run: |
-          set -a
-          source .env.production
-          set +a
-          export APP_ENV=production
           cd android
           ./gradlew assembleRelease \
             -PreactNativeArchitectures="${{ inputs.architectures || 'arm64-v8a,x86_64' }}" \
@@ -106,38 +224,56 @@ jobs:
         if: ${{ inputs.build_type == 'debug' || inputs.build_type == 'both' }}
         working-directory: apps/mobile
         run: |
-          set -a
-          source .env.production
-          set +a
-          export APP_ENV=production
           cd android
           ./gradlew assembleDebug \
             -PreactNativeArchitectures="${{ inputs.architectures || 'arm64-v8a,x86_64' }}" \
             -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=1024m" \
             --no-daemon
 
+      - name: Collect renamed APKs
+        working-directory: apps/mobile
+        run: |
+          mkdir -p dist
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "dist/${{ matrix.apk_name }}"
+          fi
+          if [ -f android/app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp android/app/build/outputs/apk/debug/app-debug.apk "dist/${{ matrix.debug_apk_name }}"
+          fi
+          ls -lh dist
+
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: multica-android-${{ inputs.build_type || 'release' }}
-          path: apps/mobile/android/app/build/outputs/apk/**/*.apk
+          name: multica-android-${{ matrix.slug }}
+          path: apps/mobile/dist/*.apk
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish rolling prerelease APK
-        if: ${{ inputs.build_type == 'release' || inputs.build_type == 'both' || github.event_name == 'push' }}
+  publish-release:
+    needs: build-android
+    if: ${{ success() && (inputs.build_type == 'release' || inputs.build_type == 'both' || github.event_name == 'push') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built APKs
+        uses: actions/download-artifact@v4
+        with:
+          pattern: multica-android-*
+          merge-multiple: true
+          path: release-apks
+
+      - name: Publish rolling prerelease APKs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK_FILE="apps/mobile/android/app/build/outputs/apk/release/app-release.apk"
-          cp "$APK_FILE" /tmp/multica-android-release.apk
+          ls -lh release-apks
           if gh release view adr-latest --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release upload adr-latest /tmp/multica-android-release.apk --repo "${{ github.repository }}" --clobber
+            gh release upload adr-latest release-apks/*-release.apk --repo "${{ github.repository }}" --clobber
           else
-            gh release create adr-latest /tmp/multica-android-release.apk \
+            gh release create adr-latest release-apks/*-release.apk \
               --repo "${{ github.repository }}" \
               --target adr \
               --prerelease \
               --title "Multica Android (ADR Latest)" \
-              --notes "Automated Android build from the \`adr\` branch targeting https://api.multica.ai."
+              --notes "Automated multi-target Android builds (Official + Self-Hosted variants) from the \`adr\` branch."
           fi

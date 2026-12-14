@@ -398,4 +398,13 @@ describe("session activity responder", () => {
 
     expect(apiMock.refreshSession).toHaveBeenCalledTimes(1);
   });
+
+  it("skips refresh calls when authenticated with a Personal Access Token", async () => {
+    await setToken("mul_personal_token_abc");
+
+    await renewSessionNow();
+
+    expect(apiMock.refreshSession).not.toHaveBeenCalled();
+    expect(await getToken()).toBe("mul_personal_token_abc");
+  });
 });

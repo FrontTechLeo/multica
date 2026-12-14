@@ -22,6 +22,7 @@
 import { api, ApiError } from "./api";
 import { commitRenewedToken, getToken } from "./secure-storage";
 import { currentSessionEpoch, sessionEpochChanged } from "./session-epoch";
+import { isPatToken } from "@/lib/pat-token";
 
 /**
  * How long to wait after a FAILED check before another is allowed, by
@@ -89,7 +90,7 @@ export async function renewSessionNow(): Promise<void> {
       // against it, so an attempt that outlives its own session writes
       // nothing.
       const startedFrom = await getToken();
-      if (!startedFrom || sessionEpochChanged(epochAtStart)) return;
+      if (!startedFrom || isPatToken(startedFrom) || sessionEpochChanged(epochAtStart)) return;
 
       const result = await api.refreshSession();
       // A response that carries no cadence is not a usable answer. The schema

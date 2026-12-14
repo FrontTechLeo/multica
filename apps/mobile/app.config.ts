@@ -13,19 +13,23 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const env = process.env.APP_ENV ?? "development";
   const isProd = env === "production";
   const isStaging = env === "staging";
+  const appNameOverride = process.env.EXPO_APP_NAME?.trim();
+  const schemeOverride = process.env.EXPO_APP_SCHEME?.trim();
 
   return {
     ...config,
-    name: isProd
-      ? "Multica"
-      : isStaging
-        ? "Multica (Staging)"
-        : "Multica (Dev)",
+    name:
+      appNameOverride ||
+      (isProd
+        ? "Multica"
+        : isStaging
+          ? "Multica (Staging)"
+          : "Multica (Dev)"),
     slug: "multica-mobile",
     version: "0.1.0",
     orientation: "portrait",
     userInterfaceStyle: "automatic",
-    scheme: "multica",
+    scheme: schemeOverride || "multica",
     // 1024x1024 full-bleed, no-alpha source that belongs to mobile alone. Do
     // not point this back at the desktop icon (apps/desktop/build/icon.png):
     // that one is padded for macOS, and iOS would mask it a second time, which
