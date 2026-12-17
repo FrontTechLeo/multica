@@ -131,3 +131,165 @@ index 1feab30e51c7d8dc030128d76e8a33fec7d03dbe..341bd4e6dfc7d0a8c887d585239f492c
    movementMethod = LinkLongPressMovementMethod.createInstance()
    setTextIsSelectable(true)
    customSelectionActionModeCallback = createSelectionActionModeCallback(this)
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/views/NestedHorizontalScrollView.kt b/android/src/main/java/com/swmansion/enriched/markdown/views/NestedHorizontalScrollView.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..c30333fae244e3a36fafac43f6fa9f613d7a8e41
+--- /dev/null
++++ b/android/src/main/java/com/swmansion/enriched/markdown/views/NestedHorizontalScrollView.kt
+@@ -0,0 +1,114 @@
++package com.swmansion.enriched.markdown.views
++
++import android.content.Context
++import android.view.MotionEvent
++import android.view.ViewConfiguration
++import android.widget.HorizontalScrollView
++import com.facebook.react.uimanager.events.NativeGestureUtil
++import kotlin.math.abs
++
++/**
++ * HorizontalScrollView that coordinates with ancestor vertical ScrollViews (e.g. FlashList)
++ * and React Native JS responders (e.g. Pressable onLongPress) when content overflows horizontally.
++ */
++internal class NestedHorizontalScrollView(
++  context: Context,
++) : HorizontalScrollView(context) {
++  private enum class AxisLock {
++    NONE,
++    HORIZONTAL,
++    VERTICAL,
++  }
++
++  private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
++  private var downX = 0f
++  private var downY = 0f
++  private var axisLock = AxisLock.NONE
++  private var nativeGestureNotified = false
++
++  init {
++    isNestedScrollingEnabled = true
++  }
++
++  private fun hasHorizontalOverflow(): Boolean = canScrollHorizontally(-1) || canScrollHorizontally(1)
++
++  override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
++    when (ev.actionMasked) {
++      MotionEvent.ACTION_DOWN -> {
++        downX = ev.x
++        downY = ev.y
++        axisLock = AxisLock.NONE
++        nativeGestureNotified = false
++        if (hasHorizontalOverflow()) {
++          // Hold off ancestor vertical ScrollView interception until X vs Y axis is known.
++          parent?.requestDisallowInterceptTouchEvent(true)
++        }
++      }
++
++      MotionEvent.ACTION_MOVE -> {
++        if (axisLock == AxisLock.NONE && hasHorizontalOverflow()) {
++          val dx = abs(ev.x - downX)
++          val dy = abs(ev.y - downY)
++          if (dx > touchSlop || dy > touchSlop) {
++            if (dy > dx) {
++              axisLock = AxisLock.VERTICAL
++              parent?.requestDisallowInterceptTouchEvent(false)
++            } else {
++              axisLock = AxisLock.HORIZONTAL
++              parent?.requestDisallowInterceptTouchEvent(true)
++              notifyNativeGestureStartedIfNeeded(ev)
++            }
++          }
++        }
++      }
++
++      MotionEvent.ACTION_UP,
++      MotionEvent.ACTION_CANCEL,
++      -> {
++        endNativeGestureIfNeeded(ev)
++        axisLock = AxisLock.NONE
++        parent?.requestDisallowInterceptTouchEvent(false)
++      }
++    }
++    return super.dispatchTouchEvent(ev)
++  }
++
++  override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
++    if (axisLock == AxisLock.VERTICAL) return false
++    val intercepted = super.onInterceptTouchEvent(ev)
++    if (intercepted) {
++      parent?.requestDisallowInterceptTouchEvent(true)
++      notifyNativeGestureStartedIfNeeded(ev)
++    }
++    return intercepted
++  }
++
++  override fun onTouchEvent(ev: MotionEvent): Boolean {
++    if (axisLock == AxisLock.VERTICAL) return false
++    if (ev.actionMasked == MotionEvent.ACTION_MOVE && axisLock == AxisLock.HORIZONTAL) {
++      parent?.requestDisallowInterceptTouchEvent(true)
++      notifyNativeGestureStartedIfNeeded(ev)
++    }
++    return super.onTouchEvent(ev)
++  }
++
++  override fun onDetachedFromWindow() {
++    axisLock = AxisLock.NONE
++    nativeGestureNotified = false
++    super.onDetachedFromWindow()
++  }
++
++  private fun notifyNativeGestureStartedIfNeeded(ev: MotionEvent) {
++    if (!nativeGestureNotified) {
++      nativeGestureNotified = true
++      NativeGestureUtil.notifyNativeGestureStarted(this, ev)
++    }
++  }
++
++  private fun endNativeGestureIfNeeded(ev: MotionEvent) {
++    if (nativeGestureNotified) {
++      nativeGestureNotified = false
++      NativeGestureUtil.notifyNativeGestureEnded(this, ev)
++    }
++  }
++}
+diff --git a/android/src/main/java/com/swmansion/enriched/markdown/views/TableContainerView.kt b/android/src/main/java/com/swmansion/enriched/markdown/views/TableContainerView.kt
+index 8ce6f79afd6ebc185e6239cf4823c3313b4bd7b9..5ec97b84a514af56dae403c6b04f266e38db4b5f 100644
+--- a/android/src/main/java/com/swmansion/enriched/markdown/views/TableContainerView.kt
++++ b/android/src/main/java/com/swmansion/enriched/markdown/views/TableContainerView.kt
+@@ -17,7 +17,6 @@ import android.text.style.MetricAffectingSpan
+ import android.view.Gravity
+ import android.view.View
+ import android.widget.FrameLayout
+-import android.widget.HorizontalScrollView
+ import com.swmansion.enriched.markdown.parser.MarkdownASTNode
+ import com.swmansion.enriched.markdown.parser.MarkdownASTNode.NodeType
+ import com.swmansion.enriched.markdown.renderer.Renderer
+@@ -51,7 +50,7 @@ class TableContainerView(
+   var onLinkLongPress: ((String) -> Unit)? = null
+ 
+   private val scrollView =
+-    HorizontalScrollView(context).apply {
++    NestedHorizontalScrollView(context).apply {
+       isHorizontalScrollBarEnabled = true
+       overScrollMode = View.OVER_SCROLL_NEVER
+       addView(GridContainerView(context))
+diff --git a/android/src/math/java/com/swmansion/enriched/markdown/views/MathContainerView.kt b/android/src/math/java/com/swmansion/enriched/markdown/views/MathContainerView.kt
+index 668041f1272dfb9fa8baf871fa45185f09054064..1f89bde09ea1bcb6e871acf726ac1422e8b55833 100644
+--- a/android/src/math/java/com/swmansion/enriched/markdown/views/MathContainerView.kt
++++ b/android/src/math/java/com/swmansion/enriched/markdown/views/MathContainerView.kt
+@@ -8,7 +8,6 @@ import android.view.View
+ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+ import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+ import android.widget.FrameLayout
+-import android.widget.HorizontalScrollView
+ import com.agog.mathdisplay.MTMathView
+ import com.swmansion.enriched.markdown.spans.MathMeasureHelper
+ import com.swmansion.enriched.markdown.spans.MathMeasureRequest
+@@ -23,7 +22,7 @@ class MathContainerView(
+   BlockSegmentView {
+   private val mathStyle: MathStyle = styleConfig.mathStyle
+   private val mathView = MTMathView(context)
+-  private val scrollView = HorizontalScrollView(context)
++  private val scrollView = NestedHorizontalScrollView(context)
+   private var cachedLatex: String = ""
+ 
+   override val segmentMarginTop: Int get() = mathStyle.marginTop.toInt()

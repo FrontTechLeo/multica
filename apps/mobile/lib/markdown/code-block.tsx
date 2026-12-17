@@ -29,9 +29,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
   Pressable,
-  ScrollView,
   View,
 } from "react-native";
+import { ScrollView } from "react-native-gesture-handler";
 import * as Clipboard from "expo-clipboard";
 import * as Haptics from "expo-haptics";
 import Svg, { Path, Rect } from "react-native-svg";
@@ -104,6 +104,8 @@ export function CodeBlock({ code, lang, selectable = true }: Props) {
           cell instead of sizing to its code. */}
       <ScrollView
         horizontal
+        nestedScrollEnabled
+        directionalLockEnabled
         style={{ flexGrow: 0 }}
       >
         {lines ? (

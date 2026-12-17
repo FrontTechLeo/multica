@@ -262,6 +262,7 @@ export function ChatMessageList({
       // (long-press action sheet etc.) firing normally.
       keyboardDismissMode="interactive"
       keyboardShouldPersistTaps="handled"
+      nestedScrollEnabled
     />
     </Pressable>
     {showScrollToBottom ? (
