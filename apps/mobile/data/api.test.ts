@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { api } from "./api";
+import { isStorageLimitReached } from "@/lib/upload-error";
 
 // api.ts refuses to load without a base URL; set it before the import runs.
 vi.hoisted(() => {
@@ -108,5 +109,135 @@ describe("api.sendChatMessage steering", () => {
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(body.steer).toBe(steer);
     expect(body.content).toBe("use the new path");
+  });
+});
+
+// RN's FormData takes `{ uri, name, type }` file parts; Node's does not, so
+// stand in with the same minimal shape the native body serialises.
+class FormDataStub {
+  parts: [string, unknown][] = [];
+  append(name: string, value: unknown) {
+    this.parts.push([name, value]);
+  }
+}
+
+interface UploadRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  body: unknown;
+}
+
+// Records what `uploadFile` hands to React Native's XMLHttpRequest, then
+// answers each request with the given status + body.
+function stubUploadXHR(status: number, responseBody: string): UploadRequest[] {
+  const requests: UploadRequest[] = [];
+  vi.stubGlobal(
+    "XMLHttpRequest",
+    class {
+      status = 0;
+      responseText = "";
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      private request?: UploadRequest;
+
+      open(method: string, url: string) {
+        this.request = { method, url, headers: {}, body: undefined };
+        requests.push(this.request);
+      }
+
+      setRequestHeader(name: string, value: string) {
+        if (this.request) this.request.headers[name] = value;
+      }
+
+      send(payload: unknown) {
+        if (!this.request) return;
+        this.request.body = payload;
+        this.status = status;
+        this.responseText = responseBody;
+        this.onload?.();
+      }
+    },
+  );
+  return requests;
+}
+
+describe("api.uploadFile", () => {
+  const asset = {
+    uri: "file:///cache/ImagePicker/shot.png",
+    name: "shot.png",
+    type: "image/png",
+  };
+  const attachment = {
+    id: "attachment-1",
+    filename: "shot.png",
+    url: "mc://file/attachment-1",
+  };
+
+  beforeEach(() => {
+    vi.stubGlobal("FormData", FormDataStub);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    api.setToken(null);
+    api.setOptions({ onUnauthorized: undefined });
+  });
+
+  // Expo SDK 57 installs expo/fetch as the global fetch, and its FormData
+  // conversion rejects React Native's `{ uri, name, type }` file parts. The
+  // upload goes through XMLHttpRequest so the native body streams the file.
+  it("streams the file part through XMLHttpRequest, not the global fetch", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    api.setToken("token-1");
+    const requests = stubUploadXHR(200, JSON.stringify(attachment));
+
+    await expect(
+      api.uploadFile(asset, { issueId: "issue-1" }),
+    ).resolves.toMatchObject({ id: "attachment-1" });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({
+      method: "POST",
+      url: "https://api.example.test/api/upload-file",
+    });
+    expect(requests[0]?.headers["Authorization"]).toBe("Bearer token-1");
+    expect(requests[0]?.headers["Content-Type"]).toBeUndefined();
+    expect(requests[0]?.body).toMatchObject({
+      parts: [
+        ["file", asset],
+        ["issue_id", "issue-1"],
+      ],
+    });
+  });
+
+  // MUL-9489: a full workspace refuses the upload with a machine-readable
+  // code, which the composer turns into a localized message.
+  it("keeps the storage-limit refusal readable", async () => {
+    stubUploadXHR(
+      403,
+      JSON.stringify({ code: "storage_limit_reached", message: "Storage limit reached" }),
+    );
+
+    const error = await api.uploadFile(asset).catch((err: unknown) => err);
+
+    expect(isStorageLimitReached(error)).toBe(true);
+  });
+
+  it("signs out when the token is rejected", async () => {
+    const onUnauthorized = vi.fn();
+    api.setOptions({ onUnauthorized });
+    stubUploadXHR(401, JSON.stringify({ message: "unauthorized" }));
+
+    await expect(api.uploadFile(asset)).rejects.toMatchObject({
+      status: 401,
+      message: "unauthorized",
+    });
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 });

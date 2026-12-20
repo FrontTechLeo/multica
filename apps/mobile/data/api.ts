@@ -193,6 +193,45 @@ export interface ApiClientOptions {
   onUnauthorized?: () => void;
 }
 
+/** What `uploadFile` reads back from an `XMLHttpRequest`. */
+interface UploadResponse {
+  status: number;
+  body: string;
+}
+
+/**
+ * POST a `FormData` through React Native's `XMLHttpRequest`.
+ *
+ * Deliberately not the global `fetch`: Expo SDK 57 installs `expo/fetch`
+ * there (`expo/src/winter/runtime.native.ts`), and its FormData conversion
+ * throws "Unsupported FormDataPart implementation" for React Native's
+ * `{ uri, name, type }` file parts. The upload then fails before leaving the
+ * device, and a comment sent with it drops the attachment silently.
+ * `XMLHttpRequest` is still React Native's: its native multipart body
+ * streams the file from disk, and the platform sets the multipart boundary
+ * itself, so no `Content-Type` header is passed.
+ */
+function postFormData(
+  url: string,
+  headers: Record<string, string>,
+  body: FormData,
+): Promise<UploadResponse> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    for (const [name, value] of Object.entries(headers)) {
+      xhr.setRequestHeader(name, value);
+    }
+    // No timeout: the previous fetch path had none either, and a large
+    // upload on cellular can legitimately outlast the 30s JSON-request cap.
+    xhr.onload = () =>
+      resolve({ status: xhr.status, body: xhr.responseText });
+    xhr.onerror = () =>
+      reject(new ApiError("Network request failed", 0, undefined));
+    xhr.send(body);
+  });
+}
+
 class ApiClient {
   private token: string | null = null;
   private options: ApiClientOptions = {};
@@ -1322,8 +1361,9 @@ class ApiClient {
   /**
    * Multipart-stream a file to `/api/upload-file`. Mirrors the web
    * implementation in `packages/core/api/client.ts:uploadFile` but with the
-   * RN-shaped `FileAsset` instead of a browser `File`. The fetch FormData
-   * polyfill recognises `{ uri, name, type }` and reads the file off disk.
+   * RN-shaped `FileAsset` instead of a browser `File`. RN's FormData
+   * recognises `{ uri, name, type }` and the native body reads the file off
+   * disk.
    *
    * `opts.issueId` / `opts.commentId` link the attachment record. Pass
    * `issueId` when uploading from a comment composer / reply input; leave
@@ -1331,9 +1371,11 @@ class ApiClient {
    * is hooked to the issue once it's created — same flow as web).
    *
    * Does NOT use `this.fetch` because:
-   *   - FormData must not have a `Content-Type` header preset (the browser /
-   *     RN fetch needs to set the multipart boundary itself).
-   *   - `this.fetch` hard-codes `application/json`.
+   *   - `this.fetch` hard-codes `application/json`, while a FormData body
+   *     must not have a `Content-Type` preset (the platform sets the
+   *     multipart boundary itself).
+   *
+   * Does NOT use the global `fetch` either — see `postFormData`.
    *
    * So we re-implement the auth + slug + logging shell inline.
    */
@@ -1346,7 +1388,7 @@ class ApiClient {
     const path = "/api/upload-file";
 
     const headers: Record<string, string> = {
-      // No Content-Type — let fetch set the multipart boundary.
+      // No Content-Type — the native multipart body sets the boundary.
       "X-Client-Platform": "mobile",
       "X-Client-OS": "ios",
       "X-Client-Version": "0.1.0",
@@ -1368,31 +1410,42 @@ class ApiClient {
 
     console.log(`[api] → POST ${path}`, { rid, filename: asset.name });
 
-    const res = await fetch(`${API_URL}${path}`, {
-      method: "POST",
-      headers,
-      body: formData,
-    });
+    let res: UploadResponse;
+    try {
+      res = await postFormData(`${API_URL}${path}`, headers, formData);
+    } catch (err) {
+      // A network-level failure has no status line to show for itself.
+      console.error(`[api] ← NETWORK ERROR ${path}`, {
+        rid,
+        duration: `${Date.now() - start}ms`,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      throw err;
+    }
     const duration = Date.now() - start;
 
-    if (!res.ok) {
+    // `responseText` holds the JSON either way. A body that is not JSON (a
+    // proxy error page, an empty 5xx) yields undefined: the error path then
+    // reports the status alone, the success path rejects the shape.
+    let json: unknown;
+    try {
+      json = JSON.parse(res.body);
+    } catch {
+      json = undefined;
+    }
+
+    if (res.status < 200 || res.status >= 300) {
       if (res.status === 401) this.options.onUnauthorized?.();
-      let body: unknown;
-      try {
-        body = await res.json();
-      } catch {
-        body = undefined;
-      }
       const message =
-        (body && typeof body === "object" && "message" in body
-          ? String((body as { message: unknown }).message)
+        (json && typeof json === "object" && "message" in json
+          ? String((json as { message: unknown }).message)
           : null) ?? `Upload failed: ${res.status}`;
       console.error(`[api] ← ${res.status} ${path}`, {
         rid,
         duration: `${duration}ms`,
         error: message,
       });
-      throw new ApiError(message, res.status, body);
+      throw new ApiError(message, res.status, json);
     }
 
     console.log(`[api] ← ${res.status} ${path}`, {
@@ -1405,7 +1458,6 @@ class ApiClient {
     // user's text as `![](undefined)`. Throw on shape mismatch so the
     // caller's Alert path fires instead of letting a broken link land in
     // the editor.
-    const json: unknown = await res.json();
     const parsed = AttachmentSchema.safeParse(json);
     if (!parsed.success) {
       console.error(`[api] ← shape mismatch ${path}`, {
