@@ -229,6 +229,17 @@ describe("api.uploadFile", () => {
     expect(isStorageLimitReached(error)).toBe(true);
   });
 
+  // The server's writeError uses `error`, not `message`; the chip's failed
+  // state must not collapse this to "Upload failed: 400".
+  it("surfaces the server's error sentence", async () => {
+    stubUploadXHR(400, JSON.stringify({ error: "invalid issue_id" }));
+
+    await expect(api.uploadFile(asset)).rejects.toMatchObject({
+      status: 400,
+      message: "invalid issue_id",
+    });
+  });
+
   it("signs out when the token is rejected", async () => {
     const onUnauthorized = vi.fn();
     api.setOptions({ onUnauthorized });

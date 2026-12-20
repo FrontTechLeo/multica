@@ -1436,7 +1436,13 @@ class ApiClient {
 
     if (res.status < 200 || res.status >= 300) {
       if (res.status === 401) this.options.onUnauthorized?.();
+      // The server's writeError puts the sentence in `error`; `message` is
+      // only an older/alternate shape. Reading both keeps the reason visible
+      // instead of collapsing every refusal to "Upload failed: <status>".
       const message =
+        (json && typeof json === "object" && "error" in json
+          ? String((json as { error: unknown }).error)
+          : null) ??
         (json && typeof json === "object" && "message" in json
           ? String((json as { message: unknown }).message)
           : null) ?? `Upload failed: ${res.status}`;

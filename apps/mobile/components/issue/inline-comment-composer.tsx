@@ -19,7 +19,17 @@ import { useWorkspaceStore } from "@/data/workspace-store";
 import { MessageComposer } from "@/components/composer/message-composer";
 import { useT } from "@/lib/i18n";
 
-export function InlineCommentComposer({ issueId }: { issueId: string }) {
+export function InlineCommentComposer({
+  issueId,
+  uploadIssueId,
+}: {
+  /** Route param (identifier or UUID) — keys the comment mutation and the
+   *  timeline cache, which the screen queries with the same value. */
+  issueId: string;
+  /** Server-issued UUID — `/api/upload-file` validates its `issue_id`
+   *  form field as a UUID and rejects an issue identifier with 400. */
+  uploadIssueId: string;
+}) {
   const createComment = useCreateComment(issueId);
   const { t } = useT("issues");
   const wsSlug = useWorkspaceStore((s) => s.currentWorkspaceSlug);
@@ -57,7 +67,7 @@ export function InlineCommentComposer({ issueId }: { issueId: string }) {
         pathname: "/[workspace]/mention-picker",
         params: { workspace: wsSlug ?? "", mode: "comment" },
       }}
-      uploadContext={{ issueId }}
+      uploadContext={{ issueId: uploadIssueId }}
       placeholder={t("comments.composer_placeholder")}
       pillLabel={t("comments.composer_pill")}
       pillIcon="chatbubble-ellipses-outline"

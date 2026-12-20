@@ -234,7 +234,7 @@ export default function IssueDetail() {
             highlightNonce={h}
             scrollToBottom={scrollToBottom === "1"}
           />
-          <InlineCommentComposer issueId={id} />
+          <InlineCommentComposer issueId={id} uploadIssueId={issue.id} />
         </View>
       )}
     </View>
